@@ -1,5 +1,5 @@
 -- [Beckvn] V4.0 | Ultimate Edition | Standalone Luau | Mobile | Blox Fruits
--- No external loaders, keys, or HTTP code requests. UI icons use Roblox-hosted image assets.
+-- No keys or third-party loaders. Optional fruit-hop reload uses the existing Beckvn GitHub URL; server list uses Roblox API.
 -- Experimental build: live Blox Fruits / Delta compatibility is not runtime verified.
 local Players = game:GetService('Players')
 local RS = game:GetService('ReplicatedStorage')
@@ -17,7 +17,8 @@ local connections, marks = {}, {}
 local S = { mode = 'Idle', status = 'Sẵn sàng', target = '—', quest = '—', performance = false,
     players = false, fruits = false, bosses = false, chests = false, compact = false,
     speed = 220, height = 5, fastAttack = false, attackDelay = .13, autoFruit = false, autoFruitPatrol = true, bossName = 'Nearest', fps = 0, errors = 0, lastError = 'Không có' }
-S.fixLag=false; S.quality='ultra'; S.smartReach=true; S.attackRates={.20,.17,.15,.13,.10,.08,.06,.05,.04,.03}; S.farmHeights={4,5,6,7,8,9,10,12,14,16,18,20}; S.notifications=true; S.targetEnabled=false; S.targetLevel=0
+S.fixLag=false; S.quality='ultra'; S.smartReach=true; S.attackRates={.20,.17,.15,.13,.10,.08,.06,.05,.04,.03,.025,.02,.015,.01}; S.farmHeights={4,5,6,7,8,9,10,12,14,16,18,20,24,28,32}; S.notifications=true; S.targetEnabled=false; S.targetLevel=0
+S.autoEquip=false; S.weaponType='Melee'; S.weaponName=''; S.smartZone=false; S.autoStats=false; S.statBatch=3; S.statChoices={Melee=true,Defense=true,Sword=false,Gun=false,['Demon Fruit']=false}; S.autoStore=false; S.autoHopFruit=false; S.notifyWeapons=true; S.notifyTypes={Melee=true,Sword=true,Gun=true,['Blox Fruit']=true}; S.hopWait=90
 local V6={cleanupGraphics=function() end,cleanupBlack=function() end,configPath='Beckvn_Ultimate_Config.json',hasFileAPI=type(readfile)=='function' and type(writefile)=='function'}
 ;(function()
     if not V6.hasFileAPI then return end
@@ -25,7 +26,7 @@ local V6={cleanupGraphics=function() end,cleanupBlack=function() end,configPath=
     local ok,raw=pcall(readfile,V6.configPath); if not ok or type(raw)~='string' or #raw>16384 then return end
     local good,d=pcall(function() return game:GetService('HttpService'):JSONDecode(raw) end)
     if not good or type(d)~='table' or d.version~=1 then return end
-    for _,k in ipairs({'performance','compact','fastAttack','fixLag','notifications','autoFruitPatrol','smartReach'}) do
+    for _,k in ipairs({'performance','compact','fastAttack','fixLag','notifications','autoFruitPatrol','smartReach','smartZone','notifyWeapons'}) do
         if type(d[k])=='boolean' then S[k]=d[k] end
     end
     if d.quality=='balanced' or d.quality=='low' or d.quality=='ultra' then S.quality=d.quality end
@@ -33,6 +34,13 @@ local V6={cleanupGraphics=function() end,cleanupBlack=function() end,configPath=
         if table.find(opts,d[k]) then S[k]=d[k] end
     end
     if type(d.targetLevel)=='number' and d.targetLevel>=1 and d.targetLevel<=1000000 then S.targetLevel=math.floor(d.targetLevel) end
+    if type(d.weaponType)=='string' and table.find({'Melee','Sword','Gun','Blox Fruit'},d.weaponType) then S.weaponType=d.weaponType end
+    if type(d.weaponName)=='string' then S.weaponName=d.weaponName:sub(1,100) end
+    if type(d.statChoices)=='table' then for k in pairs(S.statChoices) do if type(d.statChoices[k])=='boolean' then S.statChoices[k]=d.statChoices[k] end end end
+    if type(d.notifyTypes)=='table' then for k in pairs(S.notifyTypes) do if type(d.notifyTypes[k])=='boolean' then S.notifyTypes[k]=d.notifyTypes[k] end end end
+    if table.find({1,3,5,10,20,50},d.statBatch) then S.statBatch=d.statBatch end
+    if table.find({60,90,120,180},d.hopWait) then S.hopWait=d.hopWait end
+    if type(d.bx)=='number' and type(d.by)=='number' then V6.bubblePosition={x=math.clamp(d.bx,0,1),y=math.clamp(d.by,0,1)} end
     if type(d.x)=='number' and type(d.y)=='number' and d.x>=0 and d.x<=1 and d.y>=0 and d.y<=1 then V6.savedPosition={x=d.x,y=d.y} end
 end)()
 local started = os.clock()
@@ -232,8 +240,52 @@ label(header,'ULTIMATE  /  V4.0',55,29,-145,16,10,C.muted,false)
 local hide=button(header,'−',UDim2.fromOffset(36,34),UDim2.new(1,-82,0,10),C.card)
 local close=button(header,'×',UDim2.fromOffset(36,34),UDim2.new(1,-42,0,10),C.card,function() env.BeckvnShutdown() end)
 local bubble
-bubble=button(gui,'B',UDim2.fromOffset(46,46),UDim2.fromOffset(14,78),C.selected,function() shell.Visible=true; bubble.Visible=false end)
-bubble.TextColor3=C.green; bubble.TextSize=24; bubble.Visible=false; outline(bubble)
+bubble=button(gui,'B',UDim2.fromOffset(56,56),UDim2.fromOffset(14,78),C.selected)
+bubble.TextColor3=C.green; bubble.TextSize=24; bubble.Visible=false; bubble.AutoButtonColor=false; bubble:FindFirstChildOfClass('UICorner').CornerRadius=UDim.new(0,28); outline(bubble)
+;(function()
+    local assetFn=getcustomasset or getsynasset
+    if type(assetFn)~='function' or type(writefile)~='function' then return end
+    local ok,asset=pcall(function()
+        local encoded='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'
+        local chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+        local lookup={}; for i=1,#chars do lookup[chars:sub(i,i)]=i-1 end
+        local bytes={}; local buffer,bits=0,0
+        for i=1,#encoded do local n=lookup[encoded:sub(i,i)]; if n then
+            buffer=buffer*64+n; bits=bits+6
+            if bits>=8 then bits=bits-8; local div=2^bits; bytes[#bytes+1]=string.char(math.floor(buffer/div)); buffer=buffer%div end
+        end end
+        writefile('Beckvn_Logo.png',table.concat(bytes)); return assetFn('Beckvn_Logo.png')
+    end)
+    if ok and type(asset)=='string' and asset~='' then
+        local image=create('ImageLabel',bubble,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(1,1,1),BorderSizePixel=0,Image=asset,ScaleType=Enum.ScaleType.Fit})
+        round(image,28); bubble.ClipsDescendants=true
+        task.delay(8,function() if alive and image.Parent then if image.IsLoaded then bubble.Text='' else image:Destroy() end end end)
+    end
+end)()
+;(function()
+    local input,start,origin,dragged
+    local function place(x,y)
+        local v,sz=gui.AbsoluteSize,bubble.AbsoluteSize
+        bubble.Position=UDim2.fromOffset(math.clamp(x,0,math.max(0,v.X-sz.X)),math.clamp(y,0,math.max(0,v.Y-sz.Y)))
+    end
+    connect(bubble.InputBegan,function(i)
+        if input or (i.UserInputType~=Enum.UserInputType.Touch and i.UserInputType~=Enum.UserInputType.MouseButton1) then return end
+        input=i; start=i.Position; origin=bubble.AbsolutePosition; dragged=false
+    end)
+    connect(UIS.InputChanged,function(i)
+        if not input or (i~=input and not (input.UserInputType==Enum.UserInputType.MouseButton1 and i.UserInputType==Enum.UserInputType.MouseMovement)) then return end
+        local d=i.Position-start; if d.Magnitude>7 then dragged=true end
+        if dragged then place(origin.X+d.X,origin.Y+d.Y) end
+    end)
+    connect(UIS.InputEnded,function(i)
+        if i~=input then return end
+        local wasDrag=dragged or (i.Position-start).Magnitude>7; input=nil
+        if wasDrag then if V6.saveConfig then V6.saveConfig() end
+        elseif bubble.Visible then shell.Visible=true; bubble.Visible=false end
+    end)
+    connect(gui:GetPropertyChangedSignal('AbsoluteSize'),function() local p=bubble.AbsolutePosition; place(p.X,p.Y) end)
+    task.defer(function() if V6.bubblePosition then local v,sz=gui.AbsoluteSize,bubble.AbsoluteSize; place(V6.bubblePosition.x*math.max(0,v.X-sz.X),V6.bubblePosition.y*math.max(0,v.Y-sz.Y)) end end)
+end)()
 connect(hide.Activated,function() shell.Visible=false; bubble.Visible=true end)
 -- Use explicit drag handling; do not bind camera or movement controls.
 local dragInput, dragStart, dragPos, dragged
@@ -412,9 +464,9 @@ local function setMode(mode)
 end
 local function modeToggle(t,d,m) local dest= m=='Boss' and bossGroup or m=='Chest' and chestGroup or levelGroup; toggle(dest,t,d,function() return S.mode==m end,function(on) setMode(on and m or 'Idle') end) end
 action(home,'Đặt lại thống kê','Bắt đầu lại bộ đếm cấp độ, Beli và quest',function() QP.firstLevel=level(); QP.firstBeli=tonumber(dataValue('Beli')); QP.confirmed=0 end)
-action(home,'Dừng tất cả','Dừng ngay tất cả tác vụ và trả quyền di chuyển',function() S.autoFruit=false; setMode('Idle') end)
+action(home,'Dừng tất cả','Dừng ngay tất cả tác vụ và trả quyền di chuyển',function() S.autoFruit=false; S.autoHopFruit=false; S.autoStats=false; S.autoStore=false; S.autoEquip=false; setMode('Idle') end)
 modeToggle('Auto Farm Level','Nhận nhiệm vụ, tìm quái, đánh và lặp lại','Level')
-modeToggle('Auto Farm Mastery','Dùng vũ khí đang cầm','Mastery')
+modeToggle('Auto Farm Mastery','Cày thông thạo với vũ khí đang cầm hoặc đã chọn','Mastery')
 modeToggle('Auto Boss','Săn và đánh boss đang xuất hiện','Boss')
 modeToggle('Auto Chest','Tìm và bay tới rương tự động','Chest')
 toggle(combatGroup,'Fast Attack','Tăng tốc đánh; tắt để đánh thường',function() return S.fastAttack end,function(on) S.fastAttack=on; attackMethod=nil end)
@@ -434,11 +486,12 @@ end
 local function pickEnemy(filter)
     local _,_,root=character(); local folder=enemyFolder(); if not root or not folder then return end
     if lockedEnemy and lockedEnemy.Parent==folder and filter(lockedEnemy) and enemyParts(lockedEnemy) then return lockedEnemy end
-    local best, bestD=nil,math.huge; local names={}
+    local best, bestD=nil,math.huge; local names={}; local occupied={}
+    if S.smartZone then for _,pl in ipairs(Players:GetPlayers()) do local c=pl~=player and pl.Character; local pr=c and c:FindFirstChild('HumanoidRootPart'); if pr then occupied[#occupied+1]=pr.Position end end end
     for _,m in ipairs(folder:GetChildren()) do
         if m:IsA('Model') then local h=enemyParts(m); if h and #names<8 then names[#names+1]=m.Name end end
         if m:IsA('Model') and filter(m) then local h,r=enemyParts(m); if h then
-            local d=(r.Position-root.Position).Magnitude; if d<bestD then best,bestD=m,d end
+            local d=(r.Position-root.Position).Magnitude; for _,p in ipairs(occupied) do if (p-r.Position).Magnitude<80 then d=d+500 end end; if d<bestD then best,bestD=m,d end
         end end
     end
     nearbyNames=table.concat(names,', '); if lockedEnemy~=best then lastHP=nil; attackAttempts=0; attackMethod=nil end; lockedEnemy=best; return best
@@ -570,7 +623,7 @@ local function findSpawn(mob)
     local result=best or spawnMemory[key]; S.spawnCache[cacheKey]={at=os.clock(),cf=result}; return result
 end
 local function attack(m,mastery)
-    local c,_,root=character(); local h,r=enemyParts(m)
+    local c,hum,root=character(); local h,r=enemyParts(m)
     if not c or not h then stopMove(); lockedEnemy=nil; return end
     local now=os.clock()
     if lastHP==nil or lockedEnemy~=m then
@@ -583,7 +636,8 @@ local function attack(m,mastery)
     end
     lastHP=h.Health
     local tool=c:FindFirstChildOfClass('Tool')
-    local requested=math.clamp(S.height+(mastery and 1 or 0),4,20)
+    if S.autoEquip and S.equipSelected then tool=S.equipSelected(c,hum) end
+    local requested=math.clamp(S.height+(mastery and 1 or 0),4,32)
     local reach=S.reachState
     if not reach or reach.enemy~=m or reach.requested~=requested or reach.tool~=tool or reach.adaptive~=S.smartReach then
         reach={enemy=m,requested=requested,height=requested,tool=tool,adaptive=S.smartReach,adjusted=now}; S.reachState=reach
@@ -641,6 +695,7 @@ local function attack(m,mastery)
     else status('Đang đánh • '..tool.Name,m.Name) end
 end
 local function farmTick()
+    if S.teleporting then return end
     if S.autoFruit and fruitTick and character() and sea()~=0 and fruitTick() then return end
     if S.mode=='Idle' then return end
     if not character() then stopMove(); status('Chờ hồi sinh'); return end
@@ -1071,13 +1126,17 @@ toggle(preferences,'Menu thu gọn','Thu gọn menu',function() return S.compact
 toggle(preferences,'Thông báo thông minh','Trái, boss, lên cấp và lỗi mới',function() return S.notifications end,function(on) S.notifications=on end)
 do
     local configInfo
-    configInfo=action(preferences,'Save Config','Lưu thiết lập và vị trí menu trên thiết bị',function()
-        if not V6.hasFileAPI then configInfo.Text='Executor không hỗ trợ API lưu file'; return end
+    V6.saveConfig=function()
+        if not V6.hasFileAPI then return false end
         local d={version=1}
-        for _,k in ipairs({'performance','compact','fastAttack','fixLag','notifications','autoFruitPatrol','quality','speed','height','attackDelay','targetLevel','smartReach'}) do d[k]=S[k] end
+        for _,k in ipairs({'performance','compact','fastAttack','fixLag','notifications','autoFruitPatrol','quality','speed','height','attackDelay','targetLevel','smartReach','smartZone','notifyWeapons','weaponType','weaponName','statChoices','statBatch','notifyTypes','hopWait'}) do d[k]=S[k] end
         local v,sz,pos=gui.AbsoluteSize,shell.AbsoluteSize,shell.AbsolutePosition
         d.x=math.clamp(pos.X/math.max(1,v.X-sz.X),0,1); d.y=math.clamp(pos.Y/math.max(1,v.Y-sz.Y),0,1)
-        local ok=pcall(function() writefile(V6.configPath,game:GetService('HttpService'):JSONEncode(d)) end)
+        local bp,bs=bubble.AbsolutePosition,bubble.AbsoluteSize; d.bx=math.clamp(bp.X/math.max(1,v.X-bs.X),0,1); d.by=math.clamp(bp.Y/math.max(1,v.Y-bs.Y),0,1)
+        return pcall(function() writefile(V6.configPath,game:GetService('HttpService'):JSONEncode(d)) end)
+    end
+    configInfo=action(preferences,'Save Config','Lưu thiết lập và vị trí menu trên thiết bị',function()
+        local ok=V6.saveConfig()
         configInfo.Text=ok and 'Đã lưu • tự đọc ở lần mở tiếp theo' or 'Không ghi được file cấu hình'
     end)
 end
@@ -1098,8 +1157,8 @@ end)()
     end)
 end)()
 S.slider(travel,'Tốc độ di chuyển','Tốc độ bay', {120,180,220,280},function() return S.speed end,function(v) S.speed=v end,function(v) return v..' studs/s' end)
-S.slider(combatGroup,'Tốc độ đánh','Thời gian giữa lần thử • bật Fast Attack', S.attackRates,function() return S.attackDelay end,function(v) S.attackDelay=v end,function(v) return string.format('%.2fs',v) end)
-S.slider(combatGroup,'Độ cao farm','Khoảng cách trên quái • tối đa 20 studs', S.farmHeights,function() return S.height end,function(v) S.height=v; S.hoverAnchor=nil; S.reachState=nil end,function(v) return v..' studs' end)
+S.slider(combatGroup,'Tốc độ đánh','Thời gian giữa lần thử • bật Fast Attack', S.attackRates,function() return S.attackDelay end,function(v) S.attackDelay=v end,function(v) return string.format('%.3fs',v) end)
+S.slider(combatGroup,'Độ cao farm','Khoảng cách trên quái • tối đa 32 studs', S.farmHeights,function() return S.height end,function(v) S.height=v; S.hoverAnchor=nil; S.reachState=nil end,function(v) return v..' studs' end)
 toggle(combatGroup,'Smart Reach','Tự hạ độ cao nếu không gây sát thương',function() return S.smartReach end,function(on) S.smartReach=on; S.reachState=nil; S.hoverAnchor=nil end)
 local diagTitle,diagInfo=textCard(settings,'Chẩn đoán','Chưa có lỗi')
 local combatInfo=select(2,textCard(settings,'Theo dõi chiến đấu','Theo dõi máu mục tiêu'))
@@ -1203,6 +1262,208 @@ local function refreshDashboard()
     diagnosticText.Text='Mã game: '..tostring(game.PlaceId)..' | Biển: '..sea()..'\nQuests: '..tostring(RS:FindFirstChild('Quests')~=nil)..' | Guide: '..tostring(RS:FindFirstChild('GuideModule')~=nil)..'\nEnemies: '..tostring(enemyFolder()~=nil)..' | Giao diện quest: '..tostring(questGui()~=nil)..'\nNhiệm vụ: '..questText..'\nQuái: '..nearbyNames..'\nLệch vị trí: '..math.floor(motionError)..' studs\n'..S.lastError
     foot.Text='● '..S.status; foot.TextColor3=S.errors>0 and C.danger or C.green
 end
+-- Independent automation module; no additional top-level locals.
+;(function()
+    local TS=game:GetService('TeleportService'); local HS=game:GetService('HttpService')
+    local types={'Melee','Sword','Gun','Blox Fruit'}
+    local vn={Melee='Võ thuật',Sword='Kiếm',Gun='Súng',['Blox Fruit']='Trái ác quỷ',Defense='Phòng thủ',['Demon Fruit']='Trái ác quỷ'}
+    local function comm()
+        local f=RS:FindFirstChild('Remotes'); local r=f and f:FindFirstChild('CommF_')
+        if r and r:IsA('RemoteFunction') then return r end
+    end
+    local function toolsOwned()
+        local list={}; local bp=player:FindFirstChildOfClass('Backpack'); local c=player.Character
+        for _,container in pairs({bp=bp,character=c}) do for _,t in ipairs(container:GetChildren()) do if t:IsA('Tool') then list[#list+1]=t end end end
+        table.sort(list,function(a,b) return a.Name<b.Name end); return list
+    end
+    local function physicalFruit(t)
+        local tip=t.ToolTip:lower(); local n=t.Name:lower()
+        return tip~='melee' and tip~='sword' and tip~='gun' and (t:FindFirstChild('Fruit')~=nil or (n:match('%sfruit$')~=nil and t:FindFirstChild('Handle')~=nil))
+    end
+    local function category(t)
+        if physicalFruit(t) then return nil end
+        local tip=t.ToolTip:lower()
+        if tip=='melee' then return 'Melee' elseif tip=='sword' then return 'Sword' elseif tip=='gun' then return 'Gun' elseif tip=='blox fruit' or tip=='devil fruit' then return 'Blox Fruit' end
+    end
+    local equipGroup=group(farm,'VŨ KHÍ TỰ ĐỘNG')
+    local equipInfo=select(2,textCard(equipGroup,'Vũ khí đã chọn',vn[S.weaponType]))
+    local row=card(equipGroup,92); local buttons={}
+    local function redrawWeapon()
+        for k,b in pairs(buttons) do b.BackgroundColor3=k==S.weaponType and C.selected or C.panel; b.TextColor3=k==S.weaponType and C.green or C.muted end
+    end
+    local weaponBox
+    for i,k in ipairs(types) do
+        local b=button(row,k..' / '..vn[k],UDim2.new(.5,-10,0,35),UDim2.new((i-1)%2*.5,7,0,7+math.floor((i-1)/2)*42),C.panel,function()
+            S.weaponType=k; S.weaponName=''; S.autoEquip=true; if weaponBox then weaponBox.Text='' end; redrawWeapon(); refreshToggles()
+        end); b.TextSize=11; buttons[k]=b
+    end
+    redrawWeapon()
+    weaponBox=create('TextBox',equipGroup,{Size=UDim2.new(1,0,0,42),BackgroundColor3=C.card,BorderSizePixel=0,PlaceholderText='Tên vũ khí cụ thể (không bắt buộc)',Text=S.weaponName,TextColor3=C.text,PlaceholderColor3=C.muted,Font=Enum.Font.Gotham,TextSize=12,ClearTextOnFocus=false}); round(weaponBox,12)
+    connect(weaponBox.FocusLost,function() S.weaponName=weaponBox.Text:sub(1,100); S.autoEquip=true; refreshToggles() end)
+    toggle(equipGroup,'Auto Equip','Tự trang bị loại đã chọn khi chiến đấu',function() return S.autoEquip end,function(on) S.autoEquip=on end)
+    local lastEquip=-10
+    S.equipSelected=function(c,h)
+        local function matches(t) return t and category(t)==S.weaponType and (S.weaponName=='' or t.Name:lower()==S.weaponName:lower()) end
+        local current=c:FindFirstChildOfClass('Tool'); if matches(current) then equipInfo.Text=current.Name..' • Đã trang bị'; return current end
+        if os.clock()-lastEquip<.6 then return nil end
+        lastEquip=os.clock()
+        for _,t in ipairs(toolsOwned()) do if matches(t) then
+            safe('Equip',function() h:EquipTool(t) end); equipInfo.Text=t.Name..' • Đang trang bị'; return t.Parent==c and t or nil
+        end end
+        equipInfo.Text='Không có '..(S.weaponName~='' and S.weaponName or vn[S.weaponType]); return nil
+    end
+    task.spawn(function() while alive do
+        if S.autoEquip and not S.teleporting and S.mode=='Idle' and not S.autoFruit then
+            local c,h=character(); if c and h then safe('Equip selected',S.equipSelected,c,h) end
+        end
+        task.wait(.8)
+    end end)
+    toggle(combatGroup,'Smart Farm Zone','Ưu tiên quái xa người chơi khác',function() return S.smartZone end,function(on) S.smartZone=on end)
+    local stats=group(farm,'AUTO STATS • CỘNG ĐIỂM')
+    local statInfo=select(2,textCard(stats,'Điểm chưa sử dụng','Đang đọc dữ liệu'))
+    toggle(stats,'Auto Stats','Tự cộng điểm theo mục đã chọn • không hoàn tác',function() return S.autoStats end,function(on) S.autoStats=on end)
+    local order={'Melee','Defense','Sword','Gun','Demon Fruit'}
+    for _,k in ipairs(order) do toggle(stats,k,vn[k],function() return S.statChoices[k] end,function(on) S.statChoices[k]=on end) end
+    S.slider(stats,'Điểm mỗi lượt','Chia lần lượt giữa các mục bật',{1,3,5,10,20,50},function() return S.statBatch end,function(v) S.statBatch=v end,tostring)
+    local index=0; local statBackoff=0
+    task.spawn(function() while alive do
+        local n=tonumber(dataValue('Points')); statInfo.Text=n and tostring(n)..' điểm còn lại' or 'Chưa đọc được Points'
+        if S.autoStats and sea()~=0 and not S.teleporting and not remoteBusy and not S.inventoryBusy and n and n>0 and os.clock()>=statBackoff then
+            local r=comm(); local k
+            for _=1,#order do index=index%#order+1; if S.statChoices[order[index]] then k=order[index]; break end end
+            if r and k then
+                S.inventoryBusy=true; local ok,res=pcall(function() return r:InvokeServer('AddPoint',k,math.min(n,S.statBatch)) end); S.inventoryBusy=false
+                if not ok or res==false then statBackoff=os.clock()+5; report('Auto Stats',ok and 'Máy chủ từ chối' or res) else task.wait(.5); local after=tonumber(dataValue('Points')); if after and after>=n then statBackoff=os.clock()+3 end end
+            end
+        end
+        task.wait(1.2)
+    end end)
+    local storeInfo=select(2,textCard(fruitGroup,'Kho trái','Chưa bật lưu tự động'))
+    toggle(fruitGroup,'Auto Store Fruit','Lưu trái vật lý nếu chưa có trong kho',function() return S.autoStore end,function(on) S.autoStore=on end)
+    local attempted=setmetatable({},{__mode='k'}); local catalog,catAt={},-1000
+    local function fruitID(t)
+        local n=norm(t.Name):gsub('fruit$','')
+        local original=t:GetAttribute('OriginalName'); if type(original)=='string' and catalog[original] then return original end
+        for id,aliases in pairs(catalog) do if aliases[n] then return id end end
+    end
+    local function heldFruit()
+        for _,t in ipairs(toolsOwned()) do if physicalFruit(t) then return t end end
+    end
+    local function refreshCatalog(r)
+        if os.clock()-catAt<180 and next(catalog) then return true end
+        catAt=os.clock(); local result=r:InvokeServer('GetFruits',false)
+        if type(result)~='table' then return false end
+        local map={}
+        for _,v in pairs(result) do if type(v)=='table' then
+            local id=v.OriginalName or v.Name
+            if type(id)=='string' and id:find('-',1,true) then
+                local aliases={}; local first,last=id:match('^(.-)%-(.+)$')
+                for _,name in ipairs({id,first or '',last or '',v.DisplayName or '',v.Name or ''}) do local n=norm(name):gsub('fruit$',''); if n~='' then aliases[n]=true end end
+                map[id]=aliases
+            end
+        end end
+        if next(map) then catalog=map; return true end; return false
+    end
+    local function storeTick()
+        if not S.autoStore or S.teleporting or remoteBusy or S.inventoryBusy or sea()==0 then return end
+        local t=heldFruit(); if not t or (attempted[t] and os.clock()-attempted[t]<45) then return end
+        local r=comm(); if not r then return end
+        attempted[t]=os.clock(); S.inventoryBusy=true
+        local ok,err=pcall(function()
+            if not refreshCatalog(r) then storeInfo.Text='Không đọc được danh mục trái'; return end
+            local id=fruitID(t); if not id then storeInfo.Text='Chưa xác minh ID: '..t.Name; return end
+            local inv=r:InvokeServer('getInventory'); if type(inv)~='table' then storeInfo.Text='Không đọc được kho • giữ nguyên trái'; return end
+            for _,v in pairs(inv) do if type(v)=='table' and (v.Name==id or v.OriginalName==id) and (tonumber(v.Count) or 1)>0 then storeInfo.Text='Đã có '..id..' • không lưu trùng'; return end end
+            if not S.autoStore or not t.Parent then return end
+            local name=t.Name; r:InvokeServer('StoreFruit',id,t); task.wait(.5)
+            if not t.Parent or (t.Parent~=player:FindFirstChildOfClass('Backpack') and t.Parent~=player.Character) then storeInfo.Text='Đã rời túi: '..name..' • kiểm tra kho' else storeInfo.Text='Chưa xác nhận lưu: '..name end
+        end)
+        S.inventoryBusy=false; if not ok then report('Store Fruit',err); storeInfo.Text='Lưu trái thất bại • giữ nguyên vật phẩm' end
+    end
+    task.spawn(function() while alive do storeTick(); task.wait(2.5) end end)
+    local notifyGroup=group(esp,'THÔNG BÁO TRANG BỊ')
+    toggle(notifyGroup,'Weapon Notifications','Báo khi nhận thêm trang bị vào túi',function() return S.notifyWeapons end,function(on) S.notifyWeapons=on end)
+    for _,k in ipairs(types) do toggle(notifyGroup,k,vn[k],function() return S.notifyTypes[k] end,function(on) S.notifyTypes[k]=on end) end
+    local known={}; local initialized=false; local pending={}
+    task.spawn(function() while alive do
+        local now={}; for _,t in ipairs(toolsOwned()) do local k=category(t) or (physicalFruit(t) and 'Blox Fruit'); if k then
+            local key=k..':'..t.Name; now[key]=true
+            if initialized and not known[key] and S.notifications and S.notifyWeapons and S.notifyTypes[k] then pending[#pending+1]=vn[k]..': '..t.Name end
+        end end
+        known=now; initialized=true
+        if #pending>0 then local msg=table.remove(pending,1); pcall(function() game:GetService('StarterGui'):SetCore('SendNotification',{Title='[Beckvn] • Trang bị',Text=msg,Duration=4}) end) end
+        task.wait(3)
+    end end)
+    local server=group(travel,'MÁY CHỦ • SERVER')
+    local serverInfo=select(2,textCard(server,'Trạng thái server','Sẵn sàng'))
+    local queueFn=queue_on_teleport or queueonteleport or (syn and syn.queue_on_teleport)
+    local resumeKey='BeckvnFruitHopV4'; local visited={[game.JobId]=true}; local fruitSince=os.clock(); local nextHop=0
+    local function setResume(on)
+        local ids={}; for id in pairs(visited) do if #ids<60 then ids[#ids+1]=id end end
+        local raw=HS:JSONEncode({active=on,place=game.PlaceId,source=game.JobId,expires=os.time()+180,wait=S.hopWait,store=S.autoStore,visited=ids})
+        return pcall(function() TS:SetTeleportSetting(resumeKey,raw) end)
+    end
+    local function prepareResume()
+        if type(queueFn)~='function' then return false,'Delta không có queue_on_teleport' end
+        if not setResume(true) then return false,'Không lưu được trạng thái chuyển server' end
+        local ok,e=pcall(queueFn,[[task.wait(5); local ok,s=pcall(function() return game:HttpGet('https://raw.githubusercontent.com/bach210/Beckvn/main/Beckvn.lua') end); if ok then local f=loadstring(s); if f then f() end end]])
+        if not ok then setResume(false); return false,tostring(e) end; return true
+    end
+    local function hop(rejoin,auto)
+        if S.teleporting or os.clock()<nextHop or sea()==0 then return end
+        if heldFruit() then serverInfo.Text='Đang cầm trái chưa lưu • không chuyển'; return end
+        S.teleporting=true; nextHop=os.clock()+20; stopMove()
+        task.spawn(function()
+            local ok,err=pcall(function()
+                local id=game.JobId
+                if not rejoin then
+                    local cursor=nil; local best,bestCount=nil,math.huge
+                    for _=1,3 do
+                        local url='https://games.roblox.com/v1/games/'..game.PlaceId..'/servers/Public?sortOrder=Asc&limit=100&excludeFullGames=true'
+                        if cursor then url=url..'&cursor='..HS:UrlEncode(cursor) end
+                        local page=HS:JSONDecode(game:HttpGet(url))
+                        for _,v in ipairs(page.data or {}) do if type(v.id)=='string' and v.id~=game.JobId and not visited[v.id] and type(v.playing)=='number' and type(v.maxPlayers)=='number' and v.playing<v.maxPlayers and v.playing<bestCount then best,bestCount=v.id,v.playing end end
+                        cursor=page.nextPageCursor; if best or not cursor then break end
+                    end
+                    if not best then error('Không tìm thấy server khác còn chỗ') end; id=best
+                end
+                visited[id]=true
+                if auto then if not S.autoHopFruit then error('Đã dừng tìm trái') end; local ready,why=prepareResume(); if not ready then S.autoHopFruit=false; refreshToggles(); error(why) end else setResume(false) end
+                serverInfo.Text=rejoin and 'Đang vào lại máy chủ' or 'Đang chuyển server ít người'
+                TS:TeleportToPlaceInstance(game.PlaceId,id,player)
+            end)
+            if not ok then S.teleporting=false; setResume(false); serverInfo.Text='Chuyển server thất bại'; report('Server',err) end
+            task.delay(20,function() if alive and S.teleporting then S.teleporting=false; setResume(false); serverInfo.Text='Chưa chuyển được • có thể thử lại' end end)
+        end)
+    end
+    connect(TS.TeleportInitFailed,function(p,_,msg) if p==player and S.teleporting then S.teleporting=false; setResume(false); serverInfo.Text='Không vào được máy chủ'; report('Teleport',msg) end end)
+    action(server,'Rejoin Server','Vào lại máy chủ hiện tại',function() S.autoHopFruit=false; refreshToggles(); hop(true,false) end)
+    action(server,'Server Hop','Tìm máy chủ công khai ít người',function() S.autoHopFruit=false; refreshToggles(); hop(false,false) end)
+    toggle(server,'Auto Hop Fruit','Tìm trái, nhặt và chuyển server khi chưa thấy',function() return S.autoHopFruit end,function(on)
+        if on and type(queueFn)~='function' then serverInfo.Text='Thiếu API tiếp tục sau chuyển server'; return end
+        S.autoHopFruit=on; fruitSince=os.clock(); if on then setMode('Idle'); S.autoFruit=true; S.autoStore=true; S.autoFruitPatrol=true else setResume(false); S.autoFruit=false; stopMove(); resetFruit() end; refreshToggles()
+    end)
+    S.slider(server,'Thời gian quét','Chờ tải và tuần tra trước khi chuyển',{60,90,120,180},function() return S.hopWait end,function(v) S.hopWait=v end,function(v) return v..'s' end)
+    do
+        local ok,raw=pcall(function() return TS:GetTeleportSetting(resumeKey) end)
+        if ok and type(raw)=='string' then local good,d=pcall(function() return HS:JSONDecode(raw) end)
+            setResume(false)
+            if good and type(d)=='table' and d.active==true and d.place==game.PlaceId and d.source~=game.JobId and type(d.expires)=='number' and d.expires>=os.time() and type(queueFn)=='function' then
+                if type(d.visited)=='table' then for i,id in ipairs(d.visited) do if i<=60 and type(id)=='string' then visited[id]=true end end end
+                S.autoHopFruit=true; S.autoFruit=true; S.autoStore=d.store==true; S.autoFruitPatrol=true; if table.find({60,90,120,180},d.wait) then S.hopWait=d.wait end
+            end
+        end
+    end
+    task.spawn(function() while alive do
+        if S.autoHopFruit and not S.teleporting then
+            if not S.autoFruit or S.mode~='Idle' then S.autoHopFruit=false; refreshToggles(); serverInfo.Text='Đã dừng chuyển server tìm trái'
+            elseif #fruits()>0 or heldFruit() then fruitSince=os.clock(); serverInfo.Text='Có trái hoặc đang giữ trái • chưa chuyển'
+            else local remain=math.max(0,math.ceil(S.hopWait-(os.clock()-fruitSince))); serverInfo.Text='Quét server • còn '..remain..'s'; if remain==0 then hop(false,true); fruitSince=os.clock() end end
+        end
+        task.wait(3)
+    end end)
+end)()
+
 local function assignOrder(p)
     local order=0
     for _,v in ipairs(p:GetChildren()) do
@@ -1219,7 +1480,7 @@ task.spawn(function()
         if S.mode=='Level' and S.targetEnabled and S.targetLevel>0 and (level() or 0)>=S.targetLevel then
             setMode('Idle'); status('Đã đạt cấp độ mục tiêu',tostring(S.targetLevel))
         else safe('Farm task',farmTick) end
-        task.wait(S.fastAttack and (S.mode=='Level' or S.mode=='Mastery' or S.mode=='Boss') and math.min(.05,S.attackDelay) or (S.performance and .10 or .05))
+        task.wait(S.fastAttack and (S.mode=='Level' or S.mode=='Mastery' or S.mode=='Boss') and math.min(.03,S.attackDelay) or (S.performance and .10 or .05))
     end
 end)
 task.spawn(function()
