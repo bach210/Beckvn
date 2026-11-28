@@ -53,7 +53,7 @@ local damageTotal = 0
 -- Track replicated quest progress; never count arbitrary enemy kills as confirmed quest completion.
 local QP={key=nil,done=nil,total=nil,holdUntil=0,completeAt=nil,confirmed=0,firstLevel=nil,firstBeli=nil}
 local function resetProgress(key)
-    QP.pinned=nil; QP.seen=false; QP.pendingAt=nil; QP.hiddenAt=nil; QP.lastVisibleAt=nil; QP.phase="Idle"; QP.key=key; QP.done=nil; QP.total=nil; QP.holdUntil=0; QP.completeAt=nil; QP.scanAt=-10; QP.scanDone=nil; QP.scanTotal=nil
+    QP.pinned=nil; QP.seen=false; QP.acceptedAt=nil; QP.unknownAt=nil; QP.pendingAt=nil; QP.hiddenAt=nil; QP.lastVisibleAt=nil; QP.phase="Idle"; QP.key=key; QP.done=nil; QP.total=nil; QP.holdUntil=0; QP.completeAt=nil; QP.scanAt=-10; QP.scanDone=nil; QP.scanTotal=nil
 end
 local function parseProgress(text,expected)
     if type(text)~='string' or type(expected)~='number' then return nil end
@@ -549,73 +549,105 @@ end
 function QP.panel()
     local pg=player:FindFirstChildOfClass('PlayerGui'); local main=pg and pg:FindFirstChild('Main')
     if not main then return nil end
-    local q=main:FindFirstChild('Quest')
+    local q=main:FindFirstChild('Quest') or main:FindFirstChild('Quest',true)
     if q and q:IsA('GuiObject') then return q,true,pg end
     return nil
 end
 local function questGui(expected)
     local q,canonical,pg=QP.panel(); if not q then return nil,nil end
-    -- Hidden parent / disabled ScreenGui is missing evidence, not quest completion.
     local p=q.Parent
     while p and p~=pg do
         if (p:IsA('GuiObject') and not p.Visible) or (p:IsA('ScreenGui') and not p.Enabled) then return nil,nil end
         p=p.Parent
     end
-    if not q.Visible then return false,nil end
-    local container=q:FindFirstChild('Container')
-    local titleGroup=(container and container:FindFirstChild('QuestTitle')) or q:FindFirstChild('QuestTitle',true)
-    local title=titleGroup and (titleGroup:IsA('TextLabel') and titleGroup or titleGroup:FindFirstChild('Title'))
-    if not title and titleGroup then title=titleGroup:FindFirstChildWhichIsA('TextLabel',true) end
-    if not title then return true,nil end
-    if not (title:IsA('TextLabel') or title:IsA('TextButton')) then return true,nil end
-    local text=title.Text; local objective=QP.objective(text)
-    if not objective then return true,text end
-    local n,d=parseProgress(text,expected)
-    -- Only explicit progress labels inside the same objective container are eligible.
-    if n==nil and titleGroup then
-        for _,name in ipairs({'Progress','ProgressText','Count','Counter'}) do
-            local v=titleGroup:FindFirstChild(name)
-            if v and v:IsA('TextLabel') and v.Visible then n,d=parseProgress(v.Text,expected); if n~=nil then break end end
+    if not q.Visible then QP.scanAt=-10; return false,nil end
+    if os.clock()-(QP.scanAt or -10)<.25 and QP.scanPanel==q and QP.scanExpected==expected then
+        return true,QP.scanTitle,QP.scanDone,QP.scanTotal,QP.scanObjective
+    end
+    QP.scanAt=os.clock(); QP.scanPanel=q; QP.scanExpected=expected
+    QP.scanTitle=nil; QP.scanDone=nil; QP.scanTotal=nil; QP.scanObjective=nil
+    local function shown(v)
+        while v and v~=q do
+            if v:IsA('GuiObject') and not v.Visible then return false end
+            v=v.Parent
+        end
+        return v==q
+    end
+    local group=q:FindFirstChild('QuestTitle',true)
+    local function inspect(v)
+        if not (v:IsA('TextLabel') or v:IsA('TextButton')) or not shown(v) then return end
+        local t=v.Text; local obj=QP.objective(t)
+        if not obj then return end
+        local n,d=parseProgress(t,expected)
+        if not QP.scanObjective or (QP.scanDone==nil and n~=nil) then
+            QP.scanTitle=t; QP.scanObjective=obj; QP.scanDone=n; QP.scanTotal=d
         end
     end
-    return true,text,n,d,objective
+    if group then
+        inspect(group)
+        for _,v in ipairs(group:GetDescendants()) do inspect(v) end
+    end
+    if not QP.scanObjective then for _,v in ipairs(q:GetDescendants()) do inspect(v) end end
+    if QP.scanObjective and QP.scanDone==nil and group then
+        for _,name in ipairs({'Progress','ProgressText','Count','Counter'}) do
+            local v=group:FindFirstChild(name,true)
+            if v and v:IsA('TextLabel') and shown(v) then
+                local n,d=parseProgress(v.Text,expected)
+                if n~=nil then QP.scanDone=n; QP.scanTotal=d; break end
+            end
+        end
+    end
+    return true,QP.scanTitle,QP.scanDone,QP.scanTotal,QP.scanObjective
 end
--- Pure transition function: only the canonical quest panel can end an active cycle.
+-- Unknown HUD is not a hard startup gate. A successful request is provisional evidence only.
 function QP.decide(state,now,visible,matching,done,total)
     if visible==true then
-        state.hiddenAt=nil
-        if not matching then state.phase='Unverified'; return 'wait' end
-        -- A completed counter flashing from the previous cycle is not acceptance.
-        if state.pendingAt and not state.seen and done~=nil and total and done>=total then state.phase='Accepting'; return 'wait' end
-        state.seen=true; state.pendingAt=nil; state.lastVisibleAt=now
-        if done~=nil and total and done<=total then
-            -- Ignore stale lower counters instead of restarting a live cycle.
-            if state.done==nil or done>=state.done then state.done=done; state.total=total end
+        state.hiddenAt=nil; state.unknownAt=nil
+        if matching==false then state.phase='Mismatch'; return 'wait' end
+        if matching==true then
+            if (state.pendingAt or state.acceptedAt) and not state.seen and done~=nil and total and done>=total then state.phase='Accepting'; return 'wait' end
+            state.seen=true; state.pendingAt=nil; state.lastVisibleAt=now
+            if done~=nil and total and done<=total and (state.done==nil or done>=state.done) then state.done=done; state.total=total end
+            if state.completeAt or (state.done~=nil and state.total and state.done>=state.total) then
+                if not state.completeAt then state.completeAt=now; state.confirmed=state.confirmed+1 end
+                state.phase='Complete'; return 'wait'
+            end
+        else
+            -- A visible quest without readable text can still be active.
+            state.seen=true; state.pendingAt=nil; state.lastVisibleAt=now
         end
-        if state.completeAt or (state.done~=nil and state.total and state.done>=state.total) then
-            if not state.completeAt then state.completeAt=now; state.confirmed=state.confirmed+1 end
-            state.phase='Complete'; return 'wait'
-        end
-        state.phase='Active'; return 'farm'
+        if state.completeAt then state.phase='Complete'; return 'wait' end
+        state.phase=matching==true and 'Active' or 'ActiveUnverified'; return 'farm'
     end
     if visible==nil then
-        state.hiddenAt=nil; state.phase='Unverified'; return 'wait'
+        state.hiddenAt=nil; state.unknownAt=state.unknownAt or now
+        if state.completeAt then state.phase='Complete'; return 'wait' end
+        if state.seen or state.acceptedAt then state.phase='ActiveUnverified'; return 'farm' end
+        if state.pendingAt then
+            state.phase='Accepting'
+            if now-state.pendingAt<8 then return 'wait' end
+            state.pendingAt=nil; return 'retry'
+        end
+        state.phase='Idle'; return now-state.unknownAt>=.6 and 'start' or 'wait'
     end
-    state.hiddenAt=state.hiddenAt or now
+    state.unknownAt=nil; state.hiddenAt=state.hiddenAt or now
     if state.seen then
         state.phase='Closing'
-        -- An incomplete quest can disappear on respawn or during a UI refresh.
         local grace=state.completeAt and 1.2 or 5
         if now-state.hiddenAt>=grace then return 'close' end
         return 'wait'
+    end
+    if state.acceptedAt then
+        -- Give replication time; do not reissue a successful request every few seconds.
+        if now-state.acceptedAt<10 then state.phase='ActiveUnverified'; return 'farm' end
+        state.phase='Unverified'; return 'farm'
     end
     if state.pendingAt then
         state.phase='Accepting'
         if now-state.pendingAt<8 or now-state.hiddenAt<1.5 then return 'wait' end
         state.pendingAt=nil; state.phase='Idle'; return 'retry'
     end
-    state.phase='Idle'
-    return now-state.hiddenAt>=.6 and 'start' or 'wait'
+    state.phase='Idle'; return now-state.hiddenAt>=.6 and 'start' or 'wait'
 end
 local function questRemote(command,...)
     if command~='StartQuest' or remoteBusy or os.clock()-lastQuest<1.5 then return end
@@ -628,7 +660,10 @@ local function questRemote(command,...)
         -- A remote returning successfully does not establish quest acceptance.
         -- Never clear progress here: the HUD may have advanced before this reply.
         remoteBusy=false
-        if alive and ticket==epoch and not ok then report('Quest '..command,err); lastRemoteError=os.clock() end
+        if alive and ticket==epoch then
+            if ok and err~=false then QP.acceptedAt=os.clock(); QP.pendingAt=nil
+            else QP.pendingAt=nil; QP.acceptedAt=nil; report('Quest '..command,ok and 'Máy chủ từ chối' or err); lastRemoteError=os.clock() end
+        end
     end)
 end
 local function findSpawn(mob)
@@ -760,23 +795,24 @@ local function farmTick()
     local visible,title,done,total,objective=questGui(q.count)
     questText=title or '—'
     -- Resume the actual visible quest, even when the player has already leveled up.
-    if visible and objective and not sameMob(objective,q.mob) and not QP.pinned and not remoteBusy then
+    if visible and objective and not sameMob(objective,q.mob) and not QP.seen and not QP.acceptedAt and not QP.pendingAt and not remoteBusy then
         local existing=getQuest(lv,objective)
-        if existing then q=existing; qkey=tostring(q.name)..':'..tostring(q.index); visible,title,done,total,objective=questGui(q.count); questText=title or '—' end
+        if existing then QP.pinned=nil; q=existing; qkey=tostring(q.name)..':'..tostring(q.index); visible,title,done,total,objective=questGui(q.count); questText=title or '—' end
     end
     if QP.key~=qkey then resetProgress(qkey) end
-    if visible and objective and sameMob(objective,q.mob) and not QP.pinned then QP.pinned=q end
+    if visible and (not objective or sameMob(objective,q.mob)) and not QP.pinned then QP.pinned=q end
     S.quest=q.mob..' • Lv.'..q.req
-    local decision=QP.decide(QP,os.clock(),visible,objective~=nil and sameMob(objective,q.mob),done,total)
+    local decision=QP.decide(QP,os.clock(),visible,objective and sameMob(objective,q.mob),done,total)
     if decision=='close' then
         resetProgress(nil); selectedQuest=nil; lastQuestResolve=-10; lockedEnemy=nil; lastHP=nil; attackMethod=nil; stopMove(); status('Nhiệm vụ đã đóng • chọn chu kỳ tiếp theo',q.mob); return
     end
     if decision=='retry' then
         -- Failed or unconfirmed acquisition, not a completed quest.
-        QP.pinned=nil; QP.key=nil; selectedQuest=nil; lastQuestResolve=-10; lockedEnemy=nil; lastHP=nil; attackMethod=nil; stopMove(); status('Chưa nhận được nhiệm vụ • kiểm tra lại',q.mob); return
+        resetProgress(nil); selectedQuest=nil; lastQuestResolve=-10; lockedEnemy=nil; lastHP=nil; attackMethod=nil; stopMove(); status('Chưa nhận được nhiệm vụ • kiểm tra lại',q.mob); return
     end
     if remoteBusy or (decision=='start' and S.inventoryBusy) then stopMove(); status('Chờ yêu cầu hiện tại hoàn tất',q.mob); return end
     if decision=='start' then
+        QP.pinned=q
         lockedEnemy=nil; lastHP=nil; attackMethod=nil
         local _,_,r=character(); if not r then return end
         if (r.Position-q.cf.Position).Magnitude>9 then moveTo(q.cf); status('Bay tới NPC nhiệm vụ',q.mob) else
@@ -784,7 +820,7 @@ local function farmTick()
         end; return
     end
     if decision~='farm' then
-        stopMove(); status(QP.phase=='Complete' and 'Đủ số quái • chờ nhiệm vụ đóng' or QP.phase=='Closing' and 'Xác nhận nhiệm vụ đã kết thúc' or QP.phase=='Accepting' and 'Chờ game xác nhận nhiệm vụ' or 'Chờ xác minh nhiệm vụ / HUD',q.mob); return
+        stopMove(); status(QP.phase=='Complete' and 'Đủ số quái • chờ nhiệm vụ đóng' or QP.phase=='Closing' and 'Xác nhận nhiệm vụ đã kết thúc' or QP.phase=='Accepting' and 'Chờ game xác nhận nhiệm vụ' or QP.phase=='Mismatch' and 'Quest hiện tại khác mục tiêu • kiểm tra nhiệm vụ' or 'Đang kiểm tra nhiệm vụ',q.mob); return
     end
     if lockedEnemy and (not lockedEnemy.Parent or not enemyParts(lockedEnemy)) then
         QP.holdUntil=os.clock()+((QP.done==nil or QP.done>=q.count-1) and 1.1 or .3)
