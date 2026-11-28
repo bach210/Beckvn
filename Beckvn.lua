@@ -1,4 +1,4 @@
--- [Beckvn] V6.0 | Ultimate Edition | Standalone Luau | Mobile | Blox Fruits
+-- [Beckvn] V4.0 | Ultimate Edition | Standalone Luau | Mobile | Blox Fruits
 -- No external loaders, keys, or HTTP code requests. UI icons use Roblox-hosted image assets.
 -- Experimental build: live Blox Fruits / Delta compatibility is not runtime verified.
 local Players = game:GetService('Players')
@@ -50,9 +50,12 @@ local function resetProgress(key)
 end
 local function parseProgress(text,expected)
     if type(text)~='string' or type(expected)~='number' then return nil end
-    for a,b in text:gmatch('(%d+)%s*/%s*(%d+)') do
-        local n,d=tonumber(a),tonumber(b)
-        if d==expected and n>=0 and n<=d then return n,d end
+    local clean=text:gsub('<[^>]+>',''):lower()
+    for _,pattern in ipairs({'(%d+)%s*/%s*(%d+)','(%d+)%s+of%s+(%d+)'}) do
+        for a,b in clean:gmatch(pattern) do
+            local n,d=tonumber(a),tonumber(b)
+            if d==expected and n>=0 and n<=d then return n,d end
+        end
     end
 end
 local epoch=0
@@ -130,7 +133,7 @@ local function stopMove()
         if motion.hum and motion.hum.Parent then motion.hum.AutoRotate=motion.autoRotate end
         for part,old in pairs(motion.collisions) do if part.Parent then part.CanCollide=old end end
     end
-    motion=nil; movementRoot=nil; movementGoal=nil; motionHold=false; motionError=0
+    motion=nil; movementRoot=nil; movementGoal=nil; motionHold=false; motionError=0; S.hoverAnchor=nil
 end
 local function moveTo(cf,hold)
     local c,h,root=character()
@@ -159,9 +162,9 @@ connect(Run.Heartbeat,function(dt)
     if not r or r~=movementRoot or not movementGoal then stopMove(); return end
     local m=motion
     -- Keep the controller's goal continuous, including when the enemy moves.
-    m.pos.MaxVelocity=S.speed
     local goal=movementGoal.Position
     motionError=(r.Position-goal).Magnitude
+    m.pos.MaxVelocity=motionHold and math.min(S.speed,math.max(12,motionError*7)) or S.speed
     if motionHold and (r.Position-goal).Magnitude<16 then
         m.pos.Position=m.pos.Position:Lerp(goal,1-math.exp(-dt*20))
     else m.pos.Position=goal end
@@ -201,7 +204,7 @@ end
 local function button(p,t,sz,pos,bg,fn)
     local b=create('TextButton',p,{Text=t,Size=sz,Position=pos or UDim2.new(),BackgroundColor3=bg or C.card,
         TextColor3=C.text,TextSize=13,Font=Enum.Font.GothamMedium,BorderSizePixel=0,AutoButtonColor=true})
-    round(b,10); if fn then connect(b.Activated,fn) end; return b
+    round(b,13); if fn then connect(b.Activated,fn) end; return b
 end
 -- Lucide image IDs from public Roblox icon mapping. No runtime library or loader.
 local icons={Home='10723407389',Farm='10734975486',ESP='10723346959',Travel='10734886004',Settings='10734950309',Chest='10734909540',Bolt='10734963191',Arrow='10709791437'}
@@ -225,7 +228,7 @@ create('UIGradient',header,{Color=ColorSequence.new(Color3.fromRGB(32,65,51),Col
 create('Frame',header,{BackgroundColor3=C.stroke,BorderSizePixel=0,Size=UDim2.new(1,-24,0,1),Position=UDim2.new(0,12,1,-1)})
 local logo=create('TextLabel',header,{BackgroundColor3=C.selected,Position=UDim2.fromOffset(12,10),Size=UDim2.fromOffset(34,34),Text='B',Font=Enum.Font.GothamBold,TextSize=23,TextColor3=C.green,BorderSizePixel=0}); round(logo,12); outline(logo); create('UIGradient',logo,{Color=ColorSequence.new(Color3.fromRGB(255,255,255),Color3.fromRGB(176,211,191)),Rotation=90})
 label(header,'[Beckvn]',55,7,-145,22,17,C.text,true)
-label(header,'ULTIMATE  /  V6.0',55,29,-145,16,10,C.muted,false)
+label(header,'ULTIMATE  /  V4.0',55,29,-145,16,10,C.muted,false)
 local hide=button(header,'−',UDim2.fromOffset(36,34),UDim2.new(1,-82,0,10),C.card)
 local close=button(header,'×',UDim2.fromOffset(36,34),UDim2.new(1,-42,0,10),C.card,function() env.BeckvnShutdown() end)
 local bubble
@@ -256,7 +259,7 @@ local body=create('Frame',shell,{BackgroundTransparency=1,Position=UDim2.fromOff
 local footer=create('Frame',shell,{BackgroundColor3=C.panel,BorderSizePixel=0,Position=UDim2.new(0,0,1,-28),Size=UDim2.new(1,0,0,28)})
 create('Frame',footer,{BackgroundColor3=C.stroke,BorderSizePixel=0,Size=UDim2.new(1,-24,0,1),Position=UDim2.fromOffset(12,0)})
 local foot=label(footer,'● Sẵn sàng',12,0,-90,28,11,C.green,false)
-local version=label(footer,'V6.0',0,0,-10,28,10,C.muted,true); version.TextXAlignment=Enum.TextXAlignment.Right
+local version=label(footer,'V4.0',0,0,-10,28,10,C.muted,true); version.TextXAlignment=Enum.TextXAlignment.Right
 local pages, tabs, toggles = {}, {}, {}
 local function page(name,sub)
     local p=create('ScrollingFrame',body,{Name=name,Size=UDim2.fromScale(1,1),BackgroundTransparency=1,BorderSizePixel=0,
@@ -268,7 +271,7 @@ local function page(name,sub)
     pages[name]=p; return p
 end
 local function card(p,h)
-    local f=create('Frame',p,{Size=UDim2.new(1,0,0,h or 64),BackgroundColor3=C.card,BorderSizePixel=0}); round(f,13); return f
+    local f=create('Frame',p,{Size=UDim2.new(1,0,0,h or 64),BackgroundColor3=C.card,BorderSizePixel=0}); round(f,16); return f
 end
 local function group(p,title)
     local f=create('Frame',p,{BackgroundColor3=C.panel,BorderSizePixel=0,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y}); round(f,16); outline(f)
@@ -296,6 +299,37 @@ local function action(p,t,desc,fn)
     local d=label(f,desc,13,27,-61,29,12,C.muted,false); d.TextWrapped=true; d.TextTruncate=Enum.TextTruncate.None
     local b=button(f,'',UDim2.fromOffset(38,38),UDim2.new(1,-46,.5,-19),C.panel,fn); drawIcon(b,'Arrow',C.green,9,9)
     return d
+end
+function S.slider(p,t,desc,values,get,set,format)
+    local f=card(p,84); label(f,t,13,4,-94,22,14,C.text,true)
+    local val=label(f,format(get()),0,4,-13,22,13,C.green,true); val.TextXAlignment=Enum.TextXAlignment.Right
+    label(f,desc,13,25,-26,17,11,C.muted,false)
+    local track=create('Frame',f,{Position=UDim2.fromOffset(18,57),Size=UDim2.new(1,-36,0,6),BackgroundColor3=C.stroke,BorderSizePixel=0}); round(track,6)
+    local fill=create('Frame',track,{Size=UDim2.fromScale(0,1),BackgroundColor3=C.green,BorderSizePixel=0}); round(fill,6)
+    local knob=create('Frame',track,{AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(19,19),BackgroundColor3=C.green,BorderSizePixel=0}); round(knob,12); outline(knob)
+    local hit=create('TextButton',f,{Position=UDim2.fromOffset(8,43),Size=UDim2.new(1,-16,0,35),Text='',BackgroundTransparency=1,AutoButtonColor=false,ZIndex=4})
+    local drag,scroll,prior
+    local function draw()
+        local i=table.find(values,get()) or 1; local ratio=(i-1)/math.max(1,#values-1)
+        fill.Size=UDim2.fromScale(ratio,1); knob.Position=UDim2.fromScale(ratio,.5); val.Text=format(get())
+    end
+    local function update(input)
+        if track.AbsoluteSize.X<=0 then return end
+        local ratio=math.clamp((input.Position.X-track.AbsolutePosition.X)/track.AbsoluteSize.X,0,1)
+        local i=math.floor(ratio*(#values-1)+.5)+1
+        if get()~=values[i] then set(values[i]); draw() end
+    end
+    connect(hit.InputBegan,function(input)
+        if drag or (input.UserInputType~=Enum.UserInputType.Touch and input.UserInputType~=Enum.UserInputType.MouseButton1) then return end
+        drag=input; scroll=f:FindFirstAncestorWhichIsA('ScrollingFrame'); if scroll then prior=scroll.ScrollingEnabled; scroll.ScrollingEnabled=false end; update(input)
+    end)
+    connect(UIS.InputChanged,function(input)
+        if drag and (input==drag or (drag.UserInputType==Enum.UserInputType.MouseButton1 and input.UserInputType==Enum.UserInputType.MouseMovement)) then update(input) end
+    end)
+    connect(UIS.InputEnded,function(input)
+        if input==drag then drag=nil; if scroll and scroll.Parent then scroll.ScrollingEnabled=prior end; scroll=nil end
+    end)
+    draw(); return draw
 end
 refreshToggles=function() for _,f in ipairs(toggles) do f() end end
 local function show(name)
@@ -361,7 +395,7 @@ local questTitle,questInfo=textCard(farm,'Nhiệm vụ hiện tại','Chưa ch�
 do
     local f=card(farm,54); QP.progressLabel=label(f,'Tiến độ nhiệm vụ • —',13,3,-26,23,12,C.text,true)
     local track=create('Frame',f,{BackgroundColor3=C.stroke,BorderSizePixel=0,Position=UDim2.fromOffset(13,31),Size=UDim2.new(1,-26,0,8)}); round(track,5); track.ClipsDescendants=true
-    QP.fill=create('Frame',track,{BackgroundColor3=C.green,BorderSizePixel=0,Size=UDim2.fromScale(0,1)}); round(QP.fill,5)
+    QP.track=track; QP.fill=create('Frame',track,{BackgroundColor3=C.green,BorderSizePixel=0,Size=UDim2.fromScale(0,1)}); round(QP.fill,5)
 end
 do
     local _,info=textCard(home,'Thống kê phiên chơi','Đang đọc cấp độ và Beli...'); QP.statsLabel=info
@@ -452,25 +486,49 @@ local function getQuest(lv)
 end
 local function questGui(expected)
     local pg=player:FindFirstChildOfClass('PlayerGui'); if not pg then return nil,nil end
-    local main=pg:FindFirstChild('Main'); local q=main and main:FindFirstChild('Quest',true)
-    if not q or not q:IsA('GuiObject') then return nil,nil end
-    local con=q:FindFirstChild('Container'); local title=(con and con:FindFirstChild('QuestTitle')) or q:FindFirstChild('QuestTitle',true)
-    local text=title and (title:FindFirstChild('Title',true) or (title:IsA('TextLabel') and title) or title:FindFirstChildWhichIsA('TextLabel',true))
-    if text and (text:IsA('TextLabel') or text:IsA('TextButton')) and text.Text~='' then
-        local n,d=parseProgress(text.Text,expected)
-        if q.Visible and expected and n==nil and os.clock()-(QP.scanAt or -10)>.2 then
-            QP.scanAt=os.clock(); QP.scanDone=nil; QP.scanTotal=nil
-            for _,v in ipairs(q:GetDescendants()) do
-                if v:IsA('TextLabel') and v.Visible then local a,b=parseProgress(v.Text,expected); if a~=nil then QP.scanDone=a; QP.scanTotal=b; break end end
+    local main=pg:FindFirstChild('Main'); if not main then return nil,nil end
+    local q=main:FindFirstChild('Quest',true)
+    if not q or not q:IsA('GuiObject') then
+        q=nil
+        if os.clock()-(QP.lookupAt or -10)>.5 then
+            QP.lookupAt=os.clock(); QP.lookupPanel=nil
+            for _,o in ipairs(main:GetDescendants()) do
+                if o:IsA('GuiObject') and (norm(o.Name)=='questtracker' or norm(o.Name)=='questprogress' or norm(o.Name)=='questhud') then QP.lookupPanel=o; break end
             end
         end
-        if n==nil and expected and QP.scanTotal==expected then n,d=QP.scanDone,QP.scanTotal end
-        return q.Visible,text.Text,n,d
+        q=QP.lookupPanel
     end
-    if q.Visible then for _,v in ipairs(q:GetDescendants()) do
-        if v:IsA('TextLabel') and (contains(v.Text,'defeat') or contains(v.Text,'kill')) then local n,d=parseProgress(v.Text,expected); return true,v.Text,n,d end
-    end end
-    return q.Visible,nil
+    if not q or not q.Parent then return nil,nil end
+    local visible=q.Visible; local p=q.Parent
+    while visible and p and p~=pg do
+        if p:IsA('GuiObject') and not p.Visible then visible=false end
+        if p:IsA('ScreenGui') and not p.Enabled then visible=false end
+        p=p.Parent
+    end
+    if not visible then QP.scanDone=nil; QP.scanTotal=nil; QP.scanAt=-10; return false,nil end
+    if os.clock()-(QP.scanAt or -10)>.25 or QP.scanPanel~=q or QP.scanExpected~=expected then
+        QP.scanAt=os.clock(); QP.scanPanel=q; QP.scanExpected=expected; QP.scanDone=nil; QP.scanTotal=nil; QP.scanTitle=nil
+        local title=q:FindFirstChild('QuestTitle',true)
+        if title then
+            local t=title:IsA('TextLabel') and title or title:FindFirstChildWhichIsA('TextLabel',true)
+            if t then QP.scanTitle=t.Text end
+        end
+        for _,v in ipairs(q:GetDescendants()) do
+            if v:IsA('TextLabel') or v:IsA('TextButton') then
+                local shown=v.Visible; local ancestor=v.Parent
+                while shown and ancestor and ancestor~=q do
+                    if ancestor:IsA('GuiObject') and not ancestor.Visible then shown=false end
+                    ancestor=ancestor.Parent
+                end
+                if shown and v.Text~='' then
+                    if contains(v.Text,'defeat') or contains(v.Text,'kill') then QP.scanTitle=v.Text end
+                    local n,d=parseProgress(v.Text,expected)
+                    if n~=nil and QP.scanDone==nil then QP.scanDone=n; QP.scanTotal=d end
+                end
+            end
+        end
+    end
+    return true,QP.scanTitle,QP.scanDone,QP.scanTotal
 end
 local function questRemote(command,...)
     if remoteBusy or os.clock()-lastQuest<1.5 then return end
@@ -524,13 +582,18 @@ local function attack(m,mastery)
     end
     lastHP=h.Health
     local tool=c:FindFirstChildOfClass('Tool')
-    local height=math.clamp(S.height+(mastery and 1 or 0),4,8)
-    -- Upright avatar; no downward root rotation during punch animations.
-    local horizontal=Vector3.new(r.CFrame.LookVector.X,0,r.CFrame.LookVector.Z)
-    if horizontal.Magnitude<.01 then horizontal=Vector3.new(0,0,-1) end
-    local point=r.Position+Vector3.new(0,height,0)-horizontal.Unit*3
-    local target=CFrame.lookAt(point,Vector3.new(r.Position.X,point.Y,r.Position.Z))
-    moveTo(target,true)
+    local height=math.clamp(S.height+(mastery and 1 or 0),4,10)
+    -- Hover target has a stable yaw and a small dead zone instead of orbiting with NPC rotation.
+    local anchor=S.hoverAnchor
+    if not anchor or anchor.enemy~=m or anchor.height~=height or (anchor.position-r.Position).Magnitude>2.5 then
+        local yaw=anchor and anchor.enemy==m and anchor.yaw or root.CFrame.Rotation
+        local direction=yaw.LookVector; local flat=Vector3.new(direction.X,0,direction.Z)
+        if flat.Magnitude<.01 then flat=Vector3.new(0,0,-1) end
+        local p=r.Position+Vector3.new(0,height,0)
+        anchor={enemy=m,height=height,position=r.Position,yaw=CFrame.lookAt(Vector3.zero,flat.Unit).Rotation,cf=CFrame.new(p)*CFrame.lookAt(Vector3.zero,flat.Unit).Rotation}
+        S.hoverAnchor=anchor
+    end
+    moveTo(anchor.cf,true); S.hoverAnchor=anchor
     if (root.Position-r.Position).Magnitude>13 then status('Đang bay tới quái',m.Name); return end
     if not tool then status('Hãy chọn vũ khí hoặc đấm',m.Name); return end
     local left=tool:FindFirstChild('LeftClickRemote')
@@ -629,7 +692,7 @@ local function farmTick()
         QP.holdUntil=os.clock()+((QP.done==nil or QP.done>=q.count-1) and .85 or .25)
         lockedEnemy=nil; lastHP=nil; attackMethod=nil
     end
-    if running and os.clock()<QP.holdUntil then stopMove(); status('Xác nhận tiến độ nhiệm vụ',q.mob); return end
+    if running and os.clock()<QP.holdUntil then status('Xác nhận tiến độ nhiệm vụ',q.mob); return end
     if visible==nil and accepted and os.clock()-questAcceptedAt>45 then
         -- Periodically recheck an unobservable quest, rather than staying stuck forever.
         running=false
@@ -883,13 +946,22 @@ connect(gui.Destroying,function() for _,c in ipairs(locConnections) do c:Disconn
         elseif o:IsA('BasePart') then
             patch(o,'CastShadow',false)
             if q~='balanced' then patch(o,'Reflectance',0) end
-            if q=='ultra' then patch(o,'Material',Enum.Material.SmoothPlastic); patch(o,'MaterialVariant','') end
+            if q=='ultra' then
+                patch(o,'Material',Enum.Material.SmoothPlastic); patch(o,'MaterialVariant','')
+                if o:IsA('MeshPart') then patch(o,'TextureID','') end
+            end
         elseif q=='ultra' and (o:IsA('Decal') or o:IsA('Texture')) then
             patch(o,'Transparency',1)
         elseif q~='balanced' and o:IsA('Light') then
             patch(o,'Enabled',false)
         elseif q=='ultra' and o:IsA('Clouds') then
             patch(o,'Enabled',false)
+        elseif q=='ultra' and o:IsA('SpecialMesh') then
+            patch(o,'TextureId','')
+        elseif q=='ultra' and o:IsA('SurfaceAppearance') then
+            patch(o,'ColorMap',''); patch(o,'NormalMap',''); patch(o,'MetalnessMap',''); patch(o,'RoughnessMap','')
+        elseif q=='ultra' and o:IsA('Atmosphere') then
+            patch(o,'Density',0); patch(o,'Haze',0); patch(o,'Glare',0)
         end
     end
     local function enqueue(o)
@@ -902,6 +974,11 @@ connect(gui.Destroying,function() for _,c in ipairs(locConnections) do c:Disconn
         if not S.fixLag then if graphicsInfo then graphicsInfo.Text='Đồ họa gốc đã được khôi phục nếu thuộc tính còn hợp lệ' end; return end
         local token=generation
         patch(Lighting,'GlobalShadows',false)
+        if S.quality=='ultra' then
+            patch(Lighting,'EnvironmentDiffuseScale',0); patch(Lighting,'EnvironmentSpecularScale',0)
+            local terrain=Workspace:FindFirstChildOfClass('Terrain')
+            if terrain then patch(terrain,'WaterWaveSize',0); patch(terrain,'WaterWaveSpeed',0); patch(terrain,'WaterReflectance',0) end
+        end
         local ok,ugs=pcall(function() return UserSettings():GetService('UserGameSettings') end)
         if ok and ugs then
             local q=S.quality=='balanced' and Enum.SavedQualitySetting.QualityLevel4 or S.quality=='low' and Enum.SavedQualitySetting.QualityLevel2 or Enum.SavedQualitySetting.QualityLevel1
@@ -920,10 +997,19 @@ connect(gui.Destroying,function() for _,c in ipairs(locConnections) do c:Disconn
         end)
     end
     toggle(perfGroup,'Fix Lag','Giảm đồ họa trên thiết bị • có thể khôi phục',function() return S.fixLag end,function(on) S.fixLag=on; refreshGraphics() end)
-    qualityInfo=action(perfGroup,'Mức đồ họa',qualityNames[S.quality],function()
-        local opts={'balanced','low','ultra'}; S.quality=opts[(table.find(opts,S.quality) or 3)%3+1]
-        qualityInfo.Text=qualityNames[S.quality]; if S.fixLag then refreshGraphics() end
-    end)
+    do
+        local f=card(perfGroup,73); label(f,'Mức đồ họa',13,4,-26,23,14,C.text,true)
+        local bs={}; local options={'balanced','low','ultra'}; local function refresh()
+            for k,b in pairs(bs) do local on=S.quality==k; b.BackgroundColor3=on and C.selected or C.panel; b.TextColor3=on and C.green or C.muted end
+        end
+        for i,k in ipairs(options) do
+            local b=button(f,qualityNames[k],UDim2.new(1/3,-12,0,34),UDim2.new((i-1)/3,8,0,31),C.panel,function()
+                if S.quality~=k then S.quality=k; refresh(); if S.fixLag then refreshGraphics() end end
+            end)
+            b.TextSize=11; bs[k]=b
+        end
+        refresh()
+    end
     graphicsInfo=select(2,textCard(perfGroup,'Trạng thái đồ họa','Chưa bật Fix Lag'))
     toggle(perfGroup,'Tiết kiệm tài nguyên','Giảm tần suất cập nhật ESP',function() return S.performance end,function(on) S.performance=on end)
     local blackout=create('ScreenGui',gui.Parent,{Name='BeckvnBlackScreen',DisplayOrder=1001,ResetOnSpawn=false,IgnoreGuiInset=true,Enabled=false})
@@ -981,23 +1067,13 @@ end)()
         if on and not S.targetEnabled then input:CaptureFocus() end
     end)
 end)()
-do
-local speedInfo=select(2,textCard(travel,'Tốc độ di chuyển','Tốc độ: '..S.speed..' studs/s'))
-action(travel,'Đổi tốc độ','Chuyển 120 / 180 / 220 / 280',function()
-    local list={120,180,220,280}; local i=table.find(list,S.speed) or 1; S.speed=list[i%#list+1]; speedInfo.Text='Tốc độ: '..tostring(S.speed)..' studs/s'; stopMove()
-end)
-end
-do
-local delayInfo
-delayInfo=action(combatGroup,'Tốc độ đánh','Hiện tại: '..S.attackDelay..' giây / lần thử',function() local list={.10,.13,.20}; local i=table.find(list,S.attackDelay) or 2; S.attackDelay=list[i%#list+1]; if delayInfo then delayInfo.Text='Hiện tại: '..S.attackDelay..' giây / lần thử' end end)
-end
-do
-local heightInfo
-heightInfo=action(combatGroup,'Độ cao farm','Hiện tại: '..S.height..' studs',function() local list={4,5,7}; local i=table.find(list,S.height) or 1; S.height=list[i%#list+1]; if heightInfo then heightInfo.Text='Hiện tại: '..S.height..' studs' end end)
-end
+S.slider(travel,'Tốc độ di chuyển','Tốc độ bay', {120,180,220,280},function() return S.speed end,function(v) S.speed=v end,function(v) return v..' studs/s' end)
+S.slider(combatGroup,'Tốc độ đánh','Khoảng cách giữa lần thử khi bật Fast Attack', {.20,.13,.10},function() return S.attackDelay end,function(v) S.attackDelay=v end,function(v) return string.format('%.2fs',v) end)
+S.slider(combatGroup,'Độ cao farm','Khoảng cách phía trên mục tiêu', {4,5,7},function() return S.height end,function(v) S.height=v; S.hoverAnchor=nil end,function(v) return v..' studs' end)
 local diagTitle,diagInfo=textCard(settings,'Chẩn đoán','Chưa có lỗi')
 local combatInfo=select(2,textCard(settings,'Theo dõi chiến đấu','Theo dõi máu mục tiêu'))
 local scanInfo=select(2,textCard(settings,'Quét vật phẩm','Số trái và rương đã phát hiện'))
+S.nearbyInfo=select(2,textCard(farm,'Khu vực farm','Theo dõi người chơi gần nhân vật'))
 local detailInfo=select(2,textCard(settings,'Lỗi gần nhất','Không có'))
 local diagnostic=card(settings,150)
 local diagnosticText=create('TextLabel',diagnostic,{BackgroundTransparency=1,Position=UDim2.fromOffset(9,5),Size=UDim2.new(1,-18,1,-10),Text='Đang kiểm tra hệ thống...',TextColor3=C.muted,TextSize=11,Font=Enum.Font.Gotham,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top})
@@ -1053,7 +1129,7 @@ local function refreshDashboard()
     if QP.progressLabel then
         local valid=S.mode=='Level' and QP.done~=nil and QP.total and QP.total>0
         QP.progressLabel.Text=valid and ('Tiến độ nhiệm vụ  •  '..QP.done..' / '..QP.total) or 'Tiến độ nhiệm vụ  •  chưa đọc được'
-        QP.fill.Size=UDim2.fromScale(valid and math.clamp(QP.done/QP.total,0,1) or 0,1)
+        QP.track.Visible=not not valid; QP.fill.Size=UDim2.fromScale(valid and math.clamp(QP.done/QP.total,0,1) or 0,1)
     end
     playerTitle.Text=player.Name..'  •  Sea '..tostring(sea())
     playerInfo.Text='Cấp '..tostring(lv or '?')..'  |  Beli '..tostring(dataValue('Beli') or '?')
@@ -1076,6 +1152,16 @@ local function refreshDashboard()
         local f=(S.fruits or S.autoFruit) and nearest(fruits()) or 'Đang tắt'
         local c=(S.chests or S.mode=='Chest') and nearest(chests()) or 'Đang tắt'
         S.radarInfo.Text='Trái: '..f..'\nRương: '..c
+    end
+    if S.nearbyInfo then
+        local _,_,r=character(); local count=0; local nearest=math.huge
+        if r and (S.mode=='Level' or S.mode=='Mastery' or S.mode=='Boss') then
+            for _,other in ipairs(Players:GetPlayers()) do
+                local c=other~=player and other.Character; local p=c and c:FindFirstChild('HumanoidRootPart')
+                if p then local d=(p.Position-r.Position).Magnitude; if d<80 then count=count+1; nearest=math.min(nearest,d) end end
+            end
+            S.nearbyInfo.Text=count>0 and ('Có '..count..' người gần • '..math.floor(nearest)..' studs') or 'Không thấy người chơi trong 80 studs'
+        else S.nearbyInfo.Text='Chỉ theo dõi khi đang farm' end
     end
     detailInfo.Text=S.lastError
     diagnosticText.Text='Mã game: '..tostring(game.PlaceId)..' | Biển: '..sea()..'\nQuests: '..tostring(RS:FindFirstChild('Quests')~=nil)..' | Guide: '..tostring(RS:FindFirstChild('GuideModule')~=nil)..'\nEnemies: '..tostring(enemyFolder()~=nil)..' | Giao diện quest: '..tostring(questGui()~=nil)..'\nNhiệm vụ: '..questText..'\nQuái: '..nearbyNames..'\nLệch vị trí: '..math.floor(motionError)..' studs\n'..S.lastError
