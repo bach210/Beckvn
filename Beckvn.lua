@@ -18,7 +18,7 @@ local S = { mode = 'Idle', status = 'Sẵn sàng', target = '—', quest = '—'
     players = false, fruits = false, bosses = false, chests = false, compact = false,
     speed = 220, height = 5, fastAttack = false, attackDelay = .13, autoFruit = false, autoFruitPatrol = true, bossName = 'Nearest', fps = 0, errors = 0, lastError = 'Không có' }
 S.fixLag=false; S.quality='ultra'; S.smartReach=true; S.attackRates={.20,.17,.15,.13,.10,.08,.06,.05,.04,.03,.025,.02,.015,.01}; S.farmHeights={4,5,6,7,8,9,10,12,14,16,18,20,24,28,32}; S.notifications=true; S.targetEnabled=false; S.targetLevel=0
-S.autoEquip=false; S.weaponType='Melee'; S.weaponName=''; S.smartZone=false; S.autoStats=false; S.statBatch=3; S.statChoices={Melee=true,Defense=true,Sword=false,Gun=false,['Demon Fruit']=false}; S.autoStore=false; S.autoHopFruit=false; S.notifyWeapons=true; S.notifyTypes={Melee=true,Sword=true,Gun=true,['Blox Fruit']=true}; S.hopWait=90
+S.bringMob=false; S.bringRadius=120; S.autoEquip=false; S.weaponType='Melee'; S.weaponName=''; S.smartZone=false; S.autoStats=false; S.statBatch=3; S.statChoices={Melee=true,Defense=true,Sword=false,Gun=false,['Demon Fruit']=false}; S.autoStore=false; S.autoHopFruit=false; S.notifyWeapons=true; S.notifyTypes={Melee=true,Sword=true,Gun=true,['Blox Fruit']=true}; S.hopWait=90
 local V6={cleanupGraphics=function() end,cleanupBlack=function() end,configPath='Beckvn_Ultimate_Config.json',hasFileAPI=type(readfile)=='function' and type(writefile)=='function'}
 ;(function()
     if not V6.hasFileAPI then return end
@@ -53,7 +53,7 @@ local damageTotal = 0
 -- Track replicated quest progress; never count arbitrary enemy kills as confirmed quest completion.
 local QP={key=nil,done=nil,total=nil,holdUntil=0,completeAt=nil,confirmed=0,firstLevel=nil,firstBeli=nil}
 local function resetProgress(key)
-    QP.pinned=nil; QP.seen=false; QP.acceptedAt=nil; QP.unknownAt=nil; QP.pendingAt=nil; QP.hiddenAt=nil; QP.lastVisibleAt=nil; QP.phase="Idle"; QP.key=key; QP.done=nil; QP.total=nil; QP.holdUntil=0; QP.completeAt=nil; QP.scanAt=-10; QP.scanDone=nil; QP.scanTotal=nil
+    QP.pinned=nil; QP.seen=false; QP.acceptedAt=nil; QP.unknownAt=nil; QP.pendingAt=nil; QP.hiddenAt=nil; QP.lastVisibleAt=nil; QP.phase="Idle"; QP.key=key; QP.done=nil; QP.total=nil; QP.holdUntil=0; QP.completeAt=nil; QP.scanAt=-10; QP.scanDone=nil; QP.scanTotal=nil; QP.kills=0; QP.lastKillAt=nil; QP.tracked=nil; QP.observed={}; QP.lastAliveHP=nil; QP.forceStart=false
 end
 local function parseProgress(text,expected)
     if type(text)~='string' or type(expected)~='number' then return nil end
@@ -133,6 +133,7 @@ local function positionOf(v)
 end
 -- One physical controller for travel and hover; no overlapping tweens or root snaps.
 local function stopMove()
+    if S.releaseGroup then S.releaseGroup() end
     if motion then
         for _,obj in ipairs(motion.objects) do if obj.Parent then obj:Destroy() end end
         if movementRoot and movementRoot.Parent then movementRoot.AssemblyLinearVelocity=Vector3.zero; movementRoot.AssemblyAngularVelocity=Vector3.zero end
@@ -481,6 +482,82 @@ local function enemyParts(m)
     local h=m:FindFirstChildOfClass('Humanoid'); local r=m:FindFirstChild('HumanoidRootPart') or (h and h.RootPart)
     if h and r and h.Health>0 then spawnMemory[mobKey(m.Name)]=r.CFrame; return h,r end
 end
+-- Optional local NPC grouping. No global simulation-radius modification, no player models.
+do
+    local groupState={members={},nextAt=0,anchor=nil,key=nil}
+    local function restore(m,old)
+        if old.h and old.h.Parent then
+            pcall(function() old.h.WalkSpeed=old.speed; old.h.AutoRotate=old.rotate end)
+        end
+        if old.r and old.r.Parent then pcall(function() old.r.CanCollide=old.collide end) end
+        groupState.members[m]=nil
+    end
+    S.releaseGroup=function()
+        for m,old in pairs(groupState.members) do restore(m,old) end
+        groupState.anchor=nil; groupState.key=nil; groupState.nextAt=0
+    end
+    local function owned(r)
+        if type(isnetworkowner)=='function' then
+            local ok,v=pcall(isnetworkowner,r); if ok then return v==true end
+        end
+        return nil
+    end
+    S.groupTick=function(m,r,playerRoot)
+        if not S.bringMob or (S.mode~='Level' and S.mode~='Mastery') or isBoss(m) then S.releaseGroup(); return end
+        if (playerRoot.Position-r.Position).Magnitude>math.max(20,S.height+5) then return end
+        local f=enemyFolder(); if not f then S.releaseGroup(); return end
+        local key=mobKey(m.Name); local now=os.clock()
+        if groupState.key~=key or not groupState.anchor then
+            S.releaseGroup(); groupState.key=key; groupState.anchor=r.Position
+        end
+        if now<groupState.nextAt then return end
+        groupState.nextAt=now+.16
+        for npc,old in pairs(groupState.members) do
+            if npc.Parent~=f or old.h.Health<=0 or not sameMob(npc.Name,m.Name) or owned(old.r)==false then restore(npc,old) end
+        end
+        local candidates={}
+        for _,npc in ipairs(f:GetChildren()) do
+            if npc:IsA('Model') and not isBoss(npc) and sameMob(npc.Name,m.Name) then
+                local h,part=enemyParts(npc)
+                if h and part and (part.Position-groupState.anchor).Magnitude<=S.bringRadius then
+                    local owner=owned(part)
+                    if owner==true or (owner==nil and (part.Position-playerRoot.Position).Magnitude<=45) then
+                        candidates[#candidates+1]={m=npc,h=h,r=part,d=(part.Position-groupState.anchor).Magnitude}
+                    end
+                end
+            end
+        end
+        table.sort(candidates,function(a,b) if a.m==m then return b.m~=m elseif b.m==m then return false end return a.d<b.d end)
+        local active={}
+        for i=1,math.min(#candidates,8) do
+            local v=candidates[i]; active[v.m]=true
+            local old=groupState.members[v.m]
+            if not old then old={h=v.h,r=v.r,speed=v.h.WalkSpeed,rotate=v.h.AutoRotate,collide=v.r.CanCollide}; groupState.members[v.m]=old end
+            local offset=i==1 and Vector3.zero or Vector3.new(math.cos(i*2.4)*1.8,0,math.sin(i*2.4)*1.8)
+            local target=groupState.anchor+offset
+            pcall(function()
+                v.h.WalkSpeed=0; v.h.AutoRotate=false; v.r.CanCollide=false
+                if (v.r.Position-target).Magnitude>.8 then v.r.CFrame=CFrame.new(target)*v.r.CFrame.Rotation end
+                v.r.AssemblyLinearVelocity=Vector3.zero; v.r.AssemblyAngularVelocity=Vector3.zero
+            end)
+        end
+        for npc,old in pairs(groupState.members) do if not active[npc] then restore(npc,old) end end
+    end
+    S.groupHits=function(m,part,root)
+        local hits={{m,part}}
+        if not S.bringMob or not groupState.members[m] then return hits end
+        local limit=8
+        if S.mode=='Level' and QP.done~=nil and QP.total then limit=math.clamp(QP.total-QP.done,1,8) end
+        for npc,old in pairs(groupState.members) do
+            if #hits>=limit then break end
+            if npc~=m and old.h.Health>0 and sameMob(npc.Name,m.Name) and (old.r.Position-root.Position).Magnitude<=math.max(13,S.height+3) then
+                hits[#hits+1]={npc,npc:FindFirstChild('Head') or old.r}
+            end
+        end
+        return hits
+    end
+end
+toggle(combatGroup,'Bring Mob','Gom quái cùng loại gần mục tiêu • thử nghiệm',function() return S.bringMob end,function(on) S.bringMob=on; if not on then S.releaseGroup() end end)
 local function pickEnemy(filter)
     local _,_,root=character(); local folder=enemyFolder(); if not root or not folder then return end
     if lockedEnemy and lockedEnemy.Parent==folder and filter(lockedEnemy) and enemyParts(lockedEnemy) then return lockedEnemy end
@@ -555,11 +632,6 @@ function QP.panel()
 end
 local function questGui(expected)
     local q,canonical,pg=QP.panel(); if not q then return nil,nil end
-    local p=q.Parent
-    while p and p~=pg do
-        if (p:IsA('GuiObject') and not p.Visible) or (p:IsA('ScreenGui') and not p.Enabled) then return nil,nil end
-        p=p.Parent
-    end
     if not q.Visible then QP.scanAt=-10; return false,nil end
     if os.clock()-(QP.scanAt or -10)<.25 and QP.scanPanel==q and QP.scanExpected==expected then
         return true,QP.scanTitle,QP.scanDone,QP.scanTotal,QP.scanObjective
@@ -601,53 +673,62 @@ local function questGui(expected)
 end
 -- Unknown HUD is not a hard startup gate. A successful request is provisional evidence only.
 function QP.decide(state,now,visible,matching,done,total)
+    -- Quest visibility is the primary signal; text is optional, progress is display/early-stop only.
     if visible==true then
         state.hiddenAt=nil; state.unknownAt=nil
-        if matching==false then state.phase='Mismatch'; return 'wait' end
-        if matching==true then
-            if (state.pendingAt or state.acceptedAt) and not state.seen and done~=nil and total and done>=total then state.phase='Accepting'; return 'wait' end
-            state.seen=true; state.pendingAt=nil; state.lastVisibleAt=now
-            if done~=nil and total and done<=total and (state.done==nil or done>=state.done) then state.done=done; state.total=total end
-            if state.completeAt or (state.done~=nil and state.total and state.done>=state.total) then
-                if not state.completeAt then state.completeAt=now; state.confirmed=state.confirmed+1 end
-                state.phase='Complete'; return 'wait'
+        if matching==false and not state.seen and not state.acceptedAt then
+            state.phase='Mismatch'; return 'mismatch'
+        end
+        if state.acceptedAt and not state.seen and done~=nil and total and done>=total and now-state.acceptedAt<2 then
+            state.phase='Accepting'; return 'wait'
+        end
+        state.seen=true; state.lastVisibleAt=now
+        if matching==true and done~=nil and total and done<=total then
+            if state.done~=nil and done<state.done then
+                -- A new counter appeared; do not retain stale completion.
+                state.completeAt=nil
             end
-        else
-            -- A visible quest without readable text can still be active.
-            state.seen=true; state.pendingAt=nil; state.lastVisibleAt=now
+            state.done=done; state.total=total
         end
-        if state.completeAt then state.phase='Complete'; return 'wait' end
-        state.phase=matching==true and 'Active' or 'ActiveUnverified'; return 'farm'
-    end
-    if visible==nil then
-        state.hiddenAt=nil; state.unknownAt=state.unknownAt or now
-        if state.completeAt then state.phase='Complete'; return 'wait' end
-        if state.seen or state.acceptedAt then state.phase='ActiveUnverified'; return 'farm' end
-        if state.pendingAt then
-            state.phase='Accepting'
-            if now-state.pendingAt<8 then return 'wait' end
-            state.pendingAt=nil; return 'retry'
+        if state.completeAt or (state.done~=nil and state.total and state.done>=state.total) then
+            if not state.completeAt then state.completeAt=now; state.confirmed=state.confirmed+1 end
+            state.phase='Complete'
+            if now-state.completeAt>=3 then return 'close' end
+            return 'wait'
         end
-        state.phase='Idle'; return now-state.unknownAt>=.6 and 'start' or 'wait'
+        state.phase='Active'; return 'farm'
     end
-    state.unknownAt=nil; state.hiddenAt=state.hiddenAt or now
-    if state.seen then
-        state.phase='Closing'
-        local grace=state.completeAt and 1.2 or 5
-        if now-state.hiddenAt>=grace then return 'close' end
-        return 'wait'
+    if visible==false then
+        state.unknownAt=nil; state.hiddenAt=state.hiddenAt or now
+        if state.seen or state.completeAt then
+            state.phase='Closing'; return now-state.hiddenAt>=.8 and 'close' or 'wait'
+        end
+        if state.pendingAt then state.phase='Accepting'; return 'wait' end
+        if state.acceptedAt then
+            if now-state.acceptedAt<10 then state.phase='ActiveUnverified'; return 'farm' end
+            if state.expected and (state.kills or 0)>0 and state.kills<state.expected then state.phase='ActiveUnverified'; return 'farm' end
+            if state.expected and (state.kills or 0)>=state.expected then
+                state.phase='UnverifiedCycle'; return state.lastKillAt and now-state.lastKillAt>=1.2 and 'close' or 'wait'
+            end
+            -- A hidden panel and no observed activity after the startup grace: retry acquisition.
+            state.phase='Closing'; return now-state.hiddenAt>=.8 and 'close' or 'wait'
+        end
+        state.phase='Idle'; return 'start'
     end
-    if state.acceptedAt then
-        -- Give replication time; do not reissue a successful request every few seconds.
-        if now-state.acceptedAt<10 then state.phase='ActiveUnverified'; return 'farm' end
-        state.phase='Unverified'; return 'farm'
+    state.hiddenAt=nil; state.unknownAt=state.unknownAt or now
+    if state.completeAt then
+        state.phase='Complete'; return now-state.completeAt>=2 and 'close' or 'wait'
     end
-    if state.pendingAt then
-        state.phase='Accepting'
-        if now-state.pendingAt<8 or now-state.hiddenAt<1.5 then return 'wait' end
-        state.pendingAt=nil; state.phase='Idle'; return 'retry'
+    if state.pendingAt then state.phase='Accepting'; return 'wait' end
+    if state.seen or state.acceptedAt then
+        -- Missing panel is unknown, not completion. Observed deaths are fallback hints only.
+        if state.expected and (state.kills or 0)>=state.expected and state.lastKillAt and now-state.lastKillAt>=1.2 then
+            state.phase='UnverifiedCycle'; return 'recheck'
+        end
+        if state.expected and (state.kills or 0)>=state.expected then state.phase='UnverifiedCycle'; return 'wait' end
+        state.phase='ActiveUnverified'; return 'farm'
     end
-    state.phase='Idle'; return now-state.hiddenAt>=.6 and 'start' or 'wait'
+    state.phase='Idle'; return 'start'
 end
 local function questRemote(command,...)
     if command~='StartQuest' or remoteBusy or os.clock()-lastQuest<1.5 then return end
@@ -661,7 +742,7 @@ local function questRemote(command,...)
         -- Never clear progress here: the HUD may have advanced before this reply.
         remoteBusy=false
         if alive and ticket==epoch then
-            if ok and err~=false then QP.acceptedAt=os.clock(); QP.pendingAt=nil
+            if ok and err~=false then QP.acceptedAt=os.clock(); QP.pendingAt=nil; QP.forceStart=false
             else QP.pendingAt=nil; QP.acceptedAt=nil; report('Quest '..command,ok and 'Máy chủ từ chối' or err); lastRemoteError=os.clock() end
         end
     end)
@@ -715,6 +796,7 @@ local function attack(m,mastery)
         reach.height=math.max(4,reach.height-3); reach.adjusted=now; S.hoverAnchor=nil
     end
     local height=reach.height; S.effectiveHeight=height
+    if S.groupTick then S.groupTick(m,r,root) end
     -- Hover target has a stable yaw and a small dead zone instead of orbiting with NPC rotation.
     local anchor=S.hoverAnchor
     if not anchor or anchor.enemy~=m or anchor.height~=height or (anchor.position-r.Position).Magnitude>2.5 then
@@ -749,11 +831,18 @@ local function attack(m,mastery)
     local delay=S.fastAttack and S.attackDelay or .20
     if now-lastAttack>=delay then
         lastAttack=now; attackAttempts=attackAttempts+1; lastAttackMethod=attackMethod
+        if S.mode=='Level' then
+            QP.observed=QP.observed or {}; QP.observed[m]={h=h}
+        end
         if attackMethod=='Fruit M1' and hasLeft then
             safe('Fruit M1',function() local dir=r.Position-root.Position; if dir.Magnitude>.01 then left:FireServer(dir.Unit,1) end end)
         elseif attackMethod=='RegisterHit' and hasNet then
             local part=m:FindFirstChild('Head') or r
-            safe('RegisterHit',function() a:FireServer(delay); b:FireServer(part,{{m,part}}) end)
+            safe('RegisterHit',function()
+                local hits=S.groupHits(m,part,root)
+                if S.mode=='Level' then for _,v in ipairs(hits) do local h=v[1]:FindFirstChildOfClass('Humanoid'); if h then QP.observed[v[1]]={h=h} end end end
+                a:FireServer(delay); b:FireServer(part,hits)
+            end)
         elseif attackMethod=='VirtualUser' then
             safe('Input M1',function() local cam=Workspace.CurrentCamera; if cam then VU:CaptureController(); VU:ClickButton1(Vector2.new(0,0),cam.CFrame) end end)
         else
@@ -765,7 +854,7 @@ local function attack(m,mastery)
 end
 local function farmTick()
     if S.teleporting then return end
-    if S.autoFruit and fruitTick and character() and sea()~=0 and fruitTick() then return end
+    if S.autoFruit and fruitTick and character() and sea()~=0 and fruitTick() then if S.releaseGroup then S.releaseGroup() end; return end
     if S.mode=='Idle' then return end
     if not character() then stopMove(); status('Chờ hồi sinh'); return end
     if sea()==0 then setMode('Idle'); status('Không đúng trò chơi'); return end
@@ -795,16 +884,26 @@ local function farmTick()
     local visible,title,done,total,objective=questGui(q.count)
     questText=title or '—'
     -- Resume the actual visible quest, even when the player has already leveled up.
-    if visible and objective and not sameMob(objective,q.mob) and not QP.seen and not QP.acceptedAt and not QP.pendingAt and not remoteBusy then
+    if visible and not QP.forceStart and objective and not sameMob(objective,q.mob) and not QP.seen and not QP.acceptedAt and not QP.pendingAt and not remoteBusy then
         local existing=getQuest(lv,objective)
         if existing then QP.pinned=nil; q=existing; qkey=tostring(q.name)..':'..tostring(q.index); visible,title,done,total,objective=questGui(q.count); questText=title or '—' end
     end
-    if QP.key~=qkey then resetProgress(qkey) end
+    if QP.key~=qkey then local force=QP.forceStart; resetProgress(qkey); QP.forceStart=force end
+    QP.expected=q.count
+    for npc,tr in pairs(QP.observed or {}) do
+        if tr.h and tr.h.Health<=0 then QP.kills=(QP.kills or 0)+1; QP.lastKillAt=os.clock(); QP.observed[npc]=nil
+        elseif not npc.Parent then QP.observed[npc]=nil end
+    end
+    if QP.forceStart and not QP.acceptedAt then visible=false; objective=nil; done=nil; total=nil end
     if visible and (not objective or sameMob(objective,q.mob)) and not QP.pinned then QP.pinned=q end
     S.quest=q.mob..' • Lv.'..q.req
     local decision=QP.decide(QP,os.clock(),visible,objective and sameMob(objective,q.mob),done,total)
-    if decision=='close' then
-        resetProgress(nil); selectedQuest=nil; lastQuestResolve=-10; lockedEnemy=nil; lastHP=nil; attackMethod=nil; stopMove(); status('Nhiệm vụ đã đóng • chọn chu kỳ tiếp theo',q.mob); return
+    if decision=='mismatch' then stopMove(); status('Nhiệm vụ hiện tại khác mục tiêu • hoàn thành hoặc hủy thủ công',q.mob); return end
+    if decision=='close' or decision=='recheck' then
+        if remoteBusy then stopMove(); status('Chờ yêu cầu nhiệm vụ hiện tại',q.mob); return end
+        epoch=epoch+1
+        local stale=visible==true and QP.completeAt~=nil
+        resetProgress(nil); QP.forceStart=stale; selectedQuest=nil; lastQuestResolve=-10; lockedEnemy=nil; lastHP=nil; attackMethod=nil; stopMove(); status(decision=='recheck' and 'Không đọc được HUD • thử nhận lại sau đủ số quái quan sát' or 'Nhiệm vụ đã đóng • chọn chu kỳ tiếp theo',q.mob); return
     end
     if decision=='retry' then
         -- Failed or unconfirmed acquisition, not a completed quest.
@@ -1242,7 +1341,7 @@ connect(player.CharacterRemoving,function() stopMove(); resetFruit(); lockedEnem
 connect(player.CharacterAdded,function(c)
     local h=c:WaitForChild('Humanoid',10); local r=c:WaitForChild('HumanoidRootPart',10)
     if not alive or player.Character~=c or not h or not r then return end
-    lockedEnemy=nil; lastHP=nil; attackMethod=nil; chestTarget=nil; chestArrival=0
+    lockedEnemy=nil; lastHP=nil; attackMethod=nil; chestTarget=nil; chestArrival=0; QP.tracked=nil; QP.observed={}
     status(S.mode=='Idle' and 'Sẵn sàng' or 'Tiếp tục tác vụ sau hồi sinh')
 end)
 ;(function()
