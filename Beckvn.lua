@@ -17,7 +17,7 @@ local connections, marks = {}, {}
 local S = { mode = 'Idle', status = 'Sẵn sàng', target = '—', quest = '—', performance = false,
     players = false, fruits = false, bosses = false, chests = false, compact = false,
     speed = 220, height = 5, fastAttack = false, attackDelay = .13, autoFruit = false, autoFruitPatrol = true, bossName = 'Nearest', fps = 0, errors = 0, lastError = 'Không có' }
-S.fixLag=false; S.quality='ultra'; S.notifications=true; S.targetEnabled=false; S.targetLevel=0
+S.fixLag=false; S.quality='ultra'; S.smartReach=true; S.attackRates={.20,.17,.15,.13,.10,.08,.06,.05,.04,.03}; S.farmHeights={4,5,6,7,8,9,10,12,14,16,18,20}; S.notifications=true; S.targetEnabled=false; S.targetLevel=0
 local V6={cleanupGraphics=function() end,cleanupBlack=function() end,configPath='Beckvn_Ultimate_Config.json',hasFileAPI=type(readfile)=='function' and type(writefile)=='function'}
 ;(function()
     if not V6.hasFileAPI then return end
@@ -25,11 +25,11 @@ local V6={cleanupGraphics=function() end,cleanupBlack=function() end,configPath=
     local ok,raw=pcall(readfile,V6.configPath); if not ok or type(raw)~='string' or #raw>16384 then return end
     local good,d=pcall(function() return game:GetService('HttpService'):JSONDecode(raw) end)
     if not good or type(d)~='table' or d.version~=1 then return end
-    for _,k in ipairs({'performance','compact','fastAttack','fixLag','notifications','autoFruitPatrol'}) do
+    for _,k in ipairs({'performance','compact','fastAttack','fixLag','notifications','autoFruitPatrol','smartReach'}) do
         if type(d[k])=='boolean' then S[k]=d[k] end
     end
     if d.quality=='balanced' or d.quality=='low' or d.quality=='ultra' then S.quality=d.quality end
-    for k,opts in pairs({speed={120,180,220,280},height={4,5,7},attackDelay={.10,.13,.20}}) do
+    for k,opts in pairs({speed={120,180,220,280},height=S.farmHeights,attackDelay=S.attackRates}) do
         if table.find(opts,d[k]) then S[k]=d[k] end
     end
     if type(d.targetLevel)=='number' and d.targetLevel>=1 and d.targetLevel<=1000000 then S.targetLevel=math.floor(d.targetLevel) end
@@ -271,7 +271,7 @@ local function page(name,sub)
     pages[name]=p; return p
 end
 local function card(p,h)
-    local f=create('Frame',p,{Size=UDim2.new(1,0,0,h or 64),BackgroundColor3=C.card,BorderSizePixel=0}); round(f,16); return f
+    local f=create('Frame',p,{Size=UDim2.new(1,0,0,h or 64),BackgroundColor3=C.card,BorderSizePixel=0}); round(f,18); return f
 end
 local function group(p,title)
     local f=create('Frame',p,{BackgroundColor3=C.panel,BorderSizePixel=0,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y}); round(f,16); outline(f)
@@ -286,28 +286,29 @@ local function textCard(p,t,desc)
     return a,b
 end
 local function toggle(p,t,desc,get,set)
-    local f=card(p,62); label(f,t,13,5,-68,22,14,C.text,true)
+    local f=card(p,64); label(f,t,13,6,-72,22,14,C.text,true)
     local d=label(f,desc,13,27,-68,30,12,C.muted,false); d.TextWrapped=true; d.TextTruncate=Enum.TextTruncate.None
-    local b=create('Frame',f,{Size=UDim2.fromOffset(44,26),Position=UDim2.new(1,-53,.5,-13),BackgroundColor3=C.panel,BorderSizePixel=0}); round(b,20)
+    local b=create('Frame',f,{Size=UDim2.fromOffset(46,26),Position=UDim2.new(1,-56,.5,-13),BackgroundColor3=C.panel,BorderSizePixel=0}); round(b,20)
     local hit=create('TextButton',f,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=4})
     connect(hit.Activated,function() set(not get()); refreshToggles() end)
-    local knob=create('Frame',b,{Size=UDim2.fromOffset(17,17),Position=UDim2.fromOffset(4,4),BackgroundColor3=C.muted,BorderSizePixel=0}); round(knob,20)
-    table.insert(toggles,function() local on=get(); b.BackgroundColor3=on and C.green or C.stroke; knob.BackgroundColor3=on and C.bg or C.muted; knob.Position=UDim2.fromOffset(on and 22 or 4,4); f.BackgroundColor3=on and C.selected or C.card end)
+    local knob=create('Frame',b,{Size=UDim2.fromOffset(18,18),Position=UDim2.fromOffset(4,4),BackgroundColor3=C.muted,BorderSizePixel=0}); round(knob,20)
+    table.insert(toggles,function() local on=get(); b.BackgroundColor3=on and C.green or C.stroke; knob.BackgroundColor3=on and C.bg or C.muted; knob.Position=UDim2.fromOffset(on and 24 or 4,4); f.BackgroundColor3=on and C.selected or C.card end)
 end
 local function action(p,t,desc,fn)
     local f=card(p,60); label(f,t,13,5,-61,22,14,C.text,true)
     local d=label(f,desc,13,27,-61,29,12,C.muted,false); d.TextWrapped=true; d.TextTruncate=Enum.TextTruncate.None
-    local b=button(f,'',UDim2.fromOffset(38,38),UDim2.new(1,-46,.5,-19),C.panel,fn); drawIcon(b,'Arrow',C.green,9,9)
+    local b=button(f,'',UDim2.fromOffset(38,38),UDim2.new(1,-46,.5,-19),C.panel); drawIcon(b,'Arrow',C.green,9,9)
+    local hit=create('TextButton',f,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=4}); connect(hit.Activated,fn)
     return d
 end
 function S.slider(p,t,desc,values,get,set,format)
-    local f=card(p,84); label(f,t,13,4,-94,22,14,C.text,true)
+    local f=card(p,92); label(f,t,13,5,-112,22,14,C.text,true)
     local val=label(f,format(get()),0,4,-13,22,13,C.green,true); val.TextXAlignment=Enum.TextXAlignment.Right
-    label(f,desc,13,25,-26,17,11,C.muted,false)
-    local track=create('Frame',f,{Position=UDim2.fromOffset(18,57),Size=UDim2.new(1,-36,0,6),BackgroundColor3=C.stroke,BorderSizePixel=0}); round(track,6)
+    local d=label(f,desc,13,26,-26,23,11,C.muted,false); d.TextWrapped=true; d.TextTruncate=Enum.TextTruncate.None
+    local track=create('Frame',f,{Position=UDim2.fromOffset(20,66),Size=UDim2.new(1,-40,0,8),BackgroundColor3=C.stroke,BorderSizePixel=0}); round(track,6)
     local fill=create('Frame',track,{Size=UDim2.fromScale(0,1),BackgroundColor3=C.green,BorderSizePixel=0}); round(fill,6)
-    local knob=create('Frame',track,{AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(19,19),BackgroundColor3=C.green,BorderSizePixel=0}); round(knob,12); outline(knob)
-    local hit=create('TextButton',f,{Position=UDim2.fromOffset(8,43),Size=UDim2.new(1,-16,0,35),Text='',BackgroundTransparency=1,AutoButtonColor=false,ZIndex=4})
+    local knob=create('Frame',track,{AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(22,22),BackgroundColor3=C.green,BorderSizePixel=0}); round(knob,12); outline(knob)
+    local hit=create('TextButton',f,{Position=UDim2.fromOffset(6,47),Size=UDim2.new(1,-12,0,44),Text='',BackgroundTransparency=1,AutoButtonColor=false,ZIndex=4})
     local drag,scroll,prior
     local function draw()
         local i=table.find(values,get()) or 1; local ratio=(i-1)/math.max(1,#values-1)
@@ -582,7 +583,15 @@ local function attack(m,mastery)
     end
     lastHP=h.Health
     local tool=c:FindFirstChildOfClass('Tool')
-    local height=math.clamp(S.height+(mastery and 1 or 0),4,10)
+    local requested=math.clamp(S.height+(mastery and 1 or 0),4,20)
+    local reach=S.reachState
+    if not reach or reach.enemy~=m or reach.requested~=requested or reach.tool~=tool or reach.adaptive~=S.smartReach then
+        reach={enemy=m,requested=requested,height=requested,tool=tool,adaptive=S.smartReach,adjusted=now}; S.reachState=reach
+    end
+    if S.smartReach and tool and reach.height>4 and now-lastDamage>3 and now-reach.adjusted>3 and (root.Position-r.Position).Magnitude<=reach.height+4 then
+        reach.height=math.max(4,reach.height-3); reach.adjusted=now; S.hoverAnchor=nil
+    end
+    local height=reach.height; S.effectiveHeight=height
     -- Hover target has a stable yaw and a small dead zone instead of orbiting with NPC rotation.
     local anchor=S.hoverAnchor
     if not anchor or anchor.enemy~=m or anchor.height~=height or (anchor.position-r.Position).Magnitude>2.5 then
@@ -594,7 +603,7 @@ local function attack(m,mastery)
         S.hoverAnchor=anchor
     end
     moveTo(anchor.cf,true); S.hoverAnchor=anchor
-    if (root.Position-r.Position).Magnitude>13 then status('Đang bay tới quái',m.Name); return end
+    if (root.Position-r.Position).Magnitude>math.max(13,height+3) then status('Đang bay tới quái',m.Name); return end
     if not tool then status('Hãy chọn vũ khí hoặc đấm',m.Name); return end
     local left=tool:FindFirstChild('LeftClickRemote')
     local mods=RS:FindFirstChild('Modules'); local net=mods and mods:FindFirstChild('Net')
@@ -913,10 +922,11 @@ connect(gui.Destroying,function() for _,c in ipairs(locConnections) do c:Disconn
 ;(function()
     local Lighting=game:GetService('Lighting')
     local originals=setmetatable({},{__mode='k'})
+    local detached={} -- strong references only for temporarily detached visual-only objects
     local queue,head,tail={},1,0
     local generation=0
     local changed,failed=0,0
-    local qualityNames={balanced='Cân bằng',low='Thấp',ultra='Tối thiểu'}
+    local qualityNames={balanced='Cân bằng',low='Thấp',ultra='Cực thấp'}
     local perfGroup=group(settings,'HIỆU SUẤT & ĐỒ HỌA')
     local qualityInfo,graphicsInfo
     local function patch(obj,prop,value)
@@ -937,6 +947,16 @@ connect(gui.Destroying,function() for _,c in ipairs(locConnections) do c:Disconn
             end
         end
         originals=setmetatable({},{__mode='k'})
+        for obj,oldParent in pairs(detached) do
+            pcall(function() if obj.Parent==nil and oldParent.Parent~=nil then obj.Parent=oldParent end end)
+        end
+        detached={}; queue={}; head=1; tail=0
+    end
+    local function detachVisual(obj)
+        if detached[obj] or not obj.Parent then return end
+        local oldParent=obj.Parent
+        local ok=pcall(function() obj.Parent=nil end)
+        if ok then detached[obj]=oldParent; changed=changed+1 else failed=failed+1 end
     end
     V6.cleanupGraphics=restore
     local function simplify(o)
@@ -948,7 +968,13 @@ connect(gui.Destroying,function() for _,c in ipairs(locConnections) do c:Disconn
             if q~='balanced' then patch(o,'Reflectance',0) end
             if q=='ultra' then
                 patch(o,'Material',Enum.Material.SmoothPlastic); patch(o,'MaterialVariant','')
-                if o:IsA('MeshPart') then patch(o,'TextureID','') end
+                if o:IsA('MeshPart') then
+                    patch(o,'TextureID',''); patch(o,'RenderFidelity',Enum.RenderFidelity.Performance)
+                end
+                -- Keep collision, shape and identifiers unchanged; use a small flat color palette.
+                local c=o.Color
+                local function channel(v) return math.floor(v*5+.5)/5 end
+                patch(o,'Color',Color3.new(channel(c.R),channel(c.G),channel(c.B)))
             end
         elseif q=='ultra' and (o:IsA('Decal') or o:IsA('Texture')) then
             patch(o,'Transparency',1)
@@ -957,9 +983,10 @@ connect(gui.Destroying,function() for _,c in ipairs(locConnections) do c:Disconn
         elseif q=='ultra' and o:IsA('Clouds') then
             patch(o,'Enabled',false)
         elseif q=='ultra' and o:IsA('SpecialMesh') then
-            patch(o,'TextureId','')
-        elseif q=='ultra' and o:IsA('SurfaceAppearance') then
-            patch(o,'ColorMap',''); patch(o,'NormalMap',''); patch(o,'MetalnessMap',''); patch(o,'RoughnessMap','')
+            patch(o,'TextureId',''); patch(o,'VertexColor',Vector3.new(1,1,1))
+        elseif q=='ultra' and (o:IsA('SurfaceAppearance') or o:IsA('Sky')) then
+            -- PBR maps and skybox asset properties can be protected; detach locally instead.
+            detachVisual(o)
         elseif q=='ultra' and o:IsA('Atmosphere') then
             patch(o,'Density',0); patch(o,'Haze',0); patch(o,'Glare',0)
         end
@@ -976,8 +1003,11 @@ connect(gui.Destroying,function() for _,c in ipairs(locConnections) do c:Disconn
         patch(Lighting,'GlobalShadows',false)
         if S.quality=='ultra' then
             patch(Lighting,'EnvironmentDiffuseScale',0); patch(Lighting,'EnvironmentSpecularScale',0)
+            patch(Lighting,'Brightness',0); patch(Lighting,'Ambient',Color3.fromRGB(170,170,170)); patch(Lighting,'OutdoorAmbient',Color3.fromRGB(170,170,170))
+            patch(Lighting,'ColorShift_Top',Color3.new()); patch(Lighting,'ColorShift_Bottom',Color3.new()); patch(Lighting,'ExposureCompensation',0)
+            pcall(function() patch(Lighting,'LightingStyle',Enum.LightingStyle.Soft) end)
             local terrain=Workspace:FindFirstChildOfClass('Terrain')
-            if terrain then patch(terrain,'WaterWaveSize',0); patch(terrain,'WaterWaveSpeed',0); patch(terrain,'WaterReflectance',0) end
+            if terrain then patch(terrain,'WaterWaveSize',0); patch(terrain,'WaterWaveSpeed',0); patch(terrain,'WaterReflectance',0); patch(terrain,'Decoration',false) end
         end
         local ok,ugs=pcall(function() return UserSettings():GetService('UserGameSettings') end)
         if ok and ugs then
@@ -996,7 +1026,7 @@ connect(gui.Destroying,function() for _,c in ipairs(locConnections) do c:Disconn
             end
         end)
     end
-    toggle(perfGroup,'Fix Lag','Giảm đồ họa trên thiết bị • có thể khôi phục',function() return S.fixLag end,function(on) S.fixLag=on; refreshGraphics() end)
+    toggle(perfGroup,'Fix Lag','Cực thấp: bỏ PBR, texture, bóng, giảm mesh LOD',function() return S.fixLag end,function(on) S.fixLag=on; refreshGraphics() end)
     do
         local f=card(perfGroup,73); label(f,'Mức đồ họa',13,4,-26,23,14,C.text,true)
         local bs={}; local options={'balanced','low','ultra'}; local function refresh()
@@ -1026,7 +1056,7 @@ connect(gui.Destroying,function() for _,c in ipairs(locConnections) do c:Disconn
                     local o=queue[head]; queue[head]=nil; head=head+1
                     if o and o.Parent then pcall(simplify,o) end
                 end
-                local message=qualityNames[S.quality]..' • '..changed..' thay đổi • '..failed..' bị giới hạn'
+                local message=qualityNames[S.quality]..' • '..changed..' đổi • '..failed..' bị giới hạn • '..S.fps..' FPS'
                 if graphicsInfo and message~=lastStatus then graphicsInfo.Text=message; lastStatus=message end
             else lastStatus=''
             end
@@ -1044,7 +1074,7 @@ do
     configInfo=action(preferences,'Save Config','Lưu thiết lập và vị trí menu trên thiết bị',function()
         if not V6.hasFileAPI then configInfo.Text='Executor không hỗ trợ API lưu file'; return end
         local d={version=1}
-        for _,k in ipairs({'performance','compact','fastAttack','fixLag','notifications','autoFruitPatrol','quality','speed','height','attackDelay','targetLevel'}) do d[k]=S[k] end
+        for _,k in ipairs({'performance','compact','fastAttack','fixLag','notifications','autoFruitPatrol','quality','speed','height','attackDelay','targetLevel','smartReach'}) do d[k]=S[k] end
         local v,sz,pos=gui.AbsoluteSize,shell.AbsoluteSize,shell.AbsolutePosition
         d.x=math.clamp(pos.X/math.max(1,v.X-sz.X),0,1); d.y=math.clamp(pos.Y/math.max(1,v.Y-sz.Y),0,1)
         local ok=pcall(function() writefile(V6.configPath,game:GetService('HttpService'):JSONEncode(d)) end)
@@ -1068,8 +1098,9 @@ end)()
     end)
 end)()
 S.slider(travel,'Tốc độ di chuyển','Tốc độ bay', {120,180,220,280},function() return S.speed end,function(v) S.speed=v end,function(v) return v..' studs/s' end)
-S.slider(combatGroup,'Tốc độ đánh','Khoảng cách giữa lần thử khi bật Fast Attack', {.20,.13,.10},function() return S.attackDelay end,function(v) S.attackDelay=v end,function(v) return string.format('%.2fs',v) end)
-S.slider(combatGroup,'Độ cao farm','Khoảng cách phía trên mục tiêu', {4,5,7},function() return S.height end,function(v) S.height=v; S.hoverAnchor=nil end,function(v) return v..' studs' end)
+S.slider(combatGroup,'Tốc độ đánh','Thời gian giữa lần thử • bật Fast Attack', S.attackRates,function() return S.attackDelay end,function(v) S.attackDelay=v end,function(v) return string.format('%.2fs',v) end)
+S.slider(combatGroup,'Độ cao farm','Khoảng cách trên quái • tối đa 20 studs', S.farmHeights,function() return S.height end,function(v) S.height=v; S.hoverAnchor=nil; S.reachState=nil end,function(v) return v..' studs' end)
+toggle(combatGroup,'Smart Reach','Tự hạ độ cao nếu không gây sát thương',function() return S.smartReach end,function(on) S.smartReach=on; S.reachState=nil; S.hoverAnchor=nil end)
 local diagTitle,diagInfo=textCard(settings,'Chẩn đoán','Chưa có lỗi')
 local combatInfo=select(2,textCard(settings,'Theo dõi chiến đấu','Theo dõi máu mục tiêu'))
 local scanInfo=select(2,textCard(settings,'Quét vật phẩm','Số trái và rương đã phát hiện'))
@@ -1078,6 +1109,11 @@ local detailInfo=select(2,textCard(settings,'Lỗi gần nhất','Không có'))
 local diagnostic=card(settings,150)
 local diagnosticText=create('TextLabel',diagnostic,{BackgroundTransparency=1,Position=UDim2.fromOffset(9,5),Size=UDim2.new(1,-18,1,-10),Text='Đang kiểm tra hệ thống...',TextColor3=C.muted,TextSize=11,Font=Enum.Font.Gotham,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top})
 action(settings,'Đặt lại chẩn đoán','Xóa lỗi và đọc lại module',function() S.errors=0; S.lastError='Không có'; questCache=nil; guideCache=nil; selectedQuest=nil; S.spawnCache={}; lastQuestResolve=-10 end)
+if type(setclipboard)=='function' then
+    action(settings,'Sao chép chẩn đoán','Sao chép trạng thái để báo lỗi',function()
+        safe('Clipboard',setclipboard,diagnosticText.Text..'\n'..combatInfo.Text)
+    end)
+end
 action(settings,'Đóng hub','Dừng tác vụ và xóa giao diện',function() env.BeckvnShutdown() end)
 local fpsCount,fpsTime=0,os.clock()
 connect(Run.RenderStepped,function()
@@ -1140,7 +1176,7 @@ local function refreshDashboard()
     perfInfo.Text=S.performance and 'Đang tiết kiệm tài nguyên' or 'Chế độ tiêu chuẩn'
     questTitle.Text=S.quest; questInfo.Text=S.status..'  |  '..S.target
     diagTitle.Text='Diagnostics  •  '..S.errors..' lỗi'; diagInfo.Text=remoteBusy and 'Đang gửi yêu cầu nhiệm vụ' or 'Hệ thống đang hoạt động'
-    combatInfo.Text='HP: '..tostring(lastHP or '—')..' | '..lastAttackMethod..' | DMG: '..math.floor(damageTotal)
+    combatInfo.Text='HP: '..tostring(lastHP or '—')..' | '..lastAttackMethod..' | DMG: '..math.floor(damageTotal)..' | Cao: '..tostring(S.effectiveHeight or '—')
     scanInfo.Text='Trái: '..fruitCount..' | Rương: '..chestCount
     if S.radarInfo then
         local _,_,root=character()
@@ -1183,7 +1219,7 @@ task.spawn(function()
         if S.mode=='Level' and S.targetEnabled and S.targetLevel>0 and (level() or 0)>=S.targetLevel then
             setMode('Idle'); status('Đã đạt cấp độ mục tiêu',tostring(S.targetLevel))
         else safe('Farm task',farmTick) end
-        task.wait(S.performance and .10 or .05)
+        task.wait(S.fastAttack and (S.mode=='Level' or S.mode=='Mastery' or S.mode=='Boss') and math.min(.05,S.attackDelay) or (S.performance and .10 or .05))
     end
 end)
 task.spawn(function()
