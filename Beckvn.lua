@@ -5,341 +5,433 @@ local parent=player:WaitForChild("PlayerGui")
 local lighting=game:GetService("Lighting")
 local run=game:GetService("RunService")
 if parent:FindFirstChild("MobileFPSPanel") then
-    warn("Hãy đóng MobileFPS / Bhub trước khi mở lại.")
-    return
+	warn("Hãy đóng MobileFPS / Bhub trước khi mở lại.")
+	return
 end
 local rgb=Color3.fromRGB
-local bg,slate,tile,ink,muted=rgb(12,24,42),rgb(28,49,71),rgb(46,69,93),rgb(245,251,255),rgb(186,207,226)
-local accent,lilac,mint,red=rgb(34,112,151),rgb(151,229,255),rgb(126,242,209),rgb(255,173,178)
+local bg,slate,tile,ink,muted=rgb(242,242,242),rgb(255,255,255),rgb(250,250,250),rgb(27,27,29),rgb(78,78,81)
+local accent,lilac,mint,red=rgb(38,38,40),rgb(66,66,68),rgb(59,59,62),rgb(157,44,49)
 -- Glass uses static, local UI surfaces. No scene blur, animation loop or screen capture.
 local glass={effects={},mode=1,light=false,low=0,high=0}
 local function ui(kind,owner,props,radius)
-    local obj=Instance.new(kind)
-    for k,v in pairs(props) do obj[k]=v end
-    if radius then Instance.new("UICorner",obj).CornerRadius=UDim.new(0,radius) end
-    obj.Parent=owner
-    return obj
+	local obj=Instance.new(kind)
+	for k,v in pairs(props) do obj[k]=v end
+	if radius then Instance.new("UICorner",obj).CornerRadius=UDim.new(0,radius) end
+	obj.Parent=owner
+	return obj
 end
 local function place(o,x,y,w,h)
-    o.Position=UDim2.fromOffset(x,y)
-    o.Size=UDim2.fromOffset(w,h)
-    return o
+	o.Position=UDim2.fromOffset(x,y)
+	o.Size=UDim2.fromOffset(w,h)
+	return o
 end
 local function rect(owner,id,x,y,w,h,color,r)
-    return place(ui("Frame",owner,{Name=id,BackgroundColor3=color or bg,
-        BorderSizePixel=0,BackgroundTransparency=color and 0 or 1},r),x,y,w,h)
+	return place(ui("Frame",owner,{Name=id,BackgroundColor3=color or bg,
+		BorderSizePixel=0,BackgroundTransparency=color and 0 or 1},r),x,y,w,h)
 end
 local function gradient(o,a,b)
-    return ui("UIGradient",o,{Rotation=55,Color=ColorSequence.new(a,b)})
+	return ui("UIGradient",o,{Rotation=55,Color=ColorSequence.new(a,b)})
 end
 local function stroke(o,color)
-    return ui("UIStroke",o,{Color=color,Thickness=1.5,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+	return ui("UIStroke",o,{Color=color,Thickness=1.5,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
 end
 function glass.surface(o,alpha,strong)
-    o.BackgroundTransparency=alpha
-    local edge=stroke(o,rgb(209,242,255))
-    edge.Thickness=1
-    edge.Transparency=strong and .57 or .8
-    if strong then
-        local sheen=gradient(edge,rgb(252,255,255),rgb(61,130,164))
-        sheen.Rotation=78
-        table.insert(glass.effects,sheen)
-    end
-    table.insert(glass.effects,edge)
-    return o
+	o.BackgroundTransparency=alpha
+	local edge=stroke(o,slate)
+	edge.Thickness=strong and 1.4 or 1
+	edge.Transparency=strong and .09 or .37
+	if strong then
+		local sheen=gradient(edge,slate,rgb(174,174,176))
+		sheen.Rotation=76
+		table.insert(glass.effects,sheen)
+	end
+	table.insert(glass.effects,edge)
+	return o
 end
-function glass.panel(o,top,base,alpha)
-    o.BackgroundColor3=ink
-    local g=gradient(o,top,base)
-    g.Rotation=67
-    g.Color=ColorSequence.new({
-        ColorSequenceKeypoint.new(0,top),
-        ColorSequenceKeypoint.new(.09,top:Lerp(ink,.075)),
-        ColorSequenceKeypoint.new(.29,top:Lerp(base,.48)),
-        ColorSequenceKeypoint.new(.82,base),
-        ColorSequenceKeypoint.new(1,base:Lerp(top,.23))
-    })
-    return glass.surface(o,alpha,true)
+function glass.panel(o,alpha)
+	o.BackgroundColor3=slate
+	local g=gradient(o,slate,bg)
+	g.Rotation=73
+	g.Color=ColorSequence.new({
+		ColorSequenceKeypoint.new(0,slate),
+		ColorSequenceKeypoint.new(.18,rgb(246,246,246)),
+		ColorSequenceKeypoint.new(.47,rgb(228,228,230)),
+		ColorSequenceKeypoint.new(.86,rgb(237,237,238)),
+		ColorSequenceKeypoint.new(1,slate)
+	})
+	return glass.surface(o,alpha,true)
+end
+-- Twenty-unit icons built from rounded strokes. No emoji fonts or remote image assets.
+function glass.icon(parent,name,x,y)
+	local holder=rect(parent,"Glyph",0,0,20,20)
+	holder.Position=UDim2.new(.5,x-10,.5,y-10)
+	local function line(x1,y1,x2,y2)
+		local dx,dy=x2-x1,y2-y1
+		local bar=rect(holder,"Line",0,0,math.sqrt(dx*dx+dy*dy)+1,1.8,ink,2)
+		bar.AnchorPoint=Vector2.new(.5,.5)
+		bar.Position=UDim2.fromOffset((x1+x2)/2,(y1+y2)/2)
+		bar.Rotation=math.deg(math.atan2(dy,dx))
+	end
+	local function ring(x0,y0,w,h,r)
+		local cell=rect(holder,"Ring",x0,y0,w,h,nil,r)
+		stroke(cell,ink).Thickness=1.65
+	end
+	local function path(coords)
+		for i=1,#coords-3,2 do line(coords[i],coords[i+1],coords[i+2],coords[i+3]) end
+	end
+	if name=="tiles" then
+		for _,u in ipairs({2.5,11.5}) do
+			for _,v in ipairs({2.5,11.5}) do ring(u,v,6,6,1.9) end
+		end
+	elseif name=="people" then
+		ring(5,2,6,6,3)
+		path({2,17,2,14,4,12,12,12,14,14,14,17})
+		path({14,3,16,5,14,8})
+		path({16,11,18,13,18,17})
+	elseif name=="hanger" then
+		path({7.5,5,8,3,10,2,12,3,12.5,5,10,8,10,10})
+		path({10,10,1.5,15,2.5,17,17.5,17,18.5,15,10,10})
+	elseif name=="filter" then
+		line(2,6,5,6) ring(5,3.5,5,5,3) line(10,6,18,6)
+		line(2,14,10,14) ring(10,11.5,5,5,3) line(15,14,18,14)
+	elseif name=="bookmark" then
+		path({4,17.5,4,3,5,2,15,2,16,3,16,17.5,10,13.5,4,17.5})
+	elseif name=="back" then
+		path({12,4,6,10,12,16})
+	elseif name=="next" then
+		path({8,4,14,10,8,16})
+	elseif name=="close" then
+		line(5,5,15,15) line(15,5,5,15)
+	elseif name=="fold" then
+		path({4,7,10,13,16,7})
+	elseif name=="search" then
+		ring(2,2,12,12,6)
+		line(12.5,12.5,17.5,17.5)
+	end
+	return holder
 end
 function glass.apply(light)
-    glass.low,glass.high=0,0
-    if light~=glass.light then
-        glass.light=light
-        for _,v in ipairs(glass.effects) do v.Enabled=not light end
-    end
-    if glass.control then
-        glass.control.Text="Giao diện  ·  "..({"Tự động","Nhẹ","Kính"})[glass.mode]
-        glass.note.Text=light and "Giảm viền sáng, giữ chuyển động và chất liệu." or "Hiệu ứng kính tĩnh, giữ nguyên chất liệu avatar."
-    end
+	glass.low,glass.high=0,0
+	if light~=glass.light then
+		glass.light=light
+		for _,v in ipairs(glass.effects) do v.Enabled=not light end
+	end
+	if glass.control then
+		glass.control.Text="Giao diện  ·  "..({"Tự động","Nhẹ","Kính"})[glass.mode]
+		glass.note.Text=light and "Giảm viền sáng, giữ chuyển động và chất liệu." or "Hiệu ứng kính tĩnh, giữ nguyên chất liệu avatar."
+	end
 end
 function glass.sample(fps)
-    if glass.mode~=1 then return end
-    glass.low=fps<29 and glass.low+1 or 0
-    glass.high=fps>43 and glass.high+1 or 0
-    if glass.low>=3 and not glass.light then glass.apply(true)
-    elseif glass.high>=6 and glass.light then glass.apply(false) end
+	if glass.mode~=1 then return end
+	glass.low=fps<29 and glass.low+1 or 0
+	glass.high=fps>43 and glass.high+1 or 0
+	if glass.low>=3 and not glass.light then glass.apply(true)
+	elseif glass.high>=6 and glass.light then glass.apply(false) end
 end
 local function text(owner,id,x,y,w,h,str,size,color,button)
-    local o=ui(button and "TextButton" or "TextLabel",owner,{
-        Name=id,BackgroundColor3=button or tile,BackgroundTransparency=button and 0 or 1,
-        BorderSizePixel=0,Text=str,TextColor3=color or ink,Font=Enum.Font.GothamBold,
-        TextSize=size,TextTruncate=Enum.TextTruncate.AtEnd,
-        TextXAlignment=button and Enum.TextXAlignment.Center or Enum.TextXAlignment.Left
-    },button and 14 or nil)
-    return place(o,x,y,w,h)
+	local o=ui(button and "TextButton" or "TextLabel",owner,{
+		Name=id,BackgroundColor3=button or tile,BackgroundTransparency=button and 0 or 1,
+		BorderSizePixel=0,Text=str,TextColor3=color or ink,Font=Enum.Font.GothamBold,
+		TextSize=size,TextTruncate=Enum.TextTruncate.AtEnd,
+		TextXAlignment=button and Enum.TextXAlignment.Center or Enum.TextXAlignment.Left
+	},button and 14 or nil)
+	return place(o,x,y,w,h)
 end
 local function btn(owner,id,x,y,w,h,str,color)
-    local b=text(owner,id,x,y,w,h,str,14,ink,color or tile)
-    if id:match("^Category") or id:match("^Group") or id:match("^Item") then
-        b.BackgroundTransparency=.25
-    else
-        glass.surface(b,.14,false)
-    end
-    return b
+	local primary=color==accent
+	local b=text(owner,id,x,y,w,h,str,14,primary and slate or ink,color or tile)
+	local corner=b:FindFirstChildOfClass("UICorner")
+	corner.CornerRadius=UDim.new(0,id:match("^Item") and 19 or 30)
+	if id:match("^Category") or id:match("^Group") then
+		b.BackgroundTransparency=.36
+	elseif id:match("^Item") then
+		b.BackgroundTransparency=.24
+	elseif primary then
+		b.BackgroundTransparency=.015
+	elseif id=="Browse" or id=="Server" or id=="Picks" then
+		b.BackgroundTransparency=1
+	else
+		glass.surface(b,.23,false)
+	end
+	return b
 end
 local function pic(owner,id,x,y,w,h)
-    return place(ui("ImageLabel",owner,{Name=id,BackgroundTransparency=1,Image="",
-        ScaleType=Enum.ScaleType.Fit}),x,y,w,h)
+	return place(ui("ImageLabel",owner,{Name=id,BackgroundTransparency=1,Image="",
+		ScaleType=Enum.ScaleType.Fit}),x,y,w,h)
 end
 local function highlight(b,on)
-    b.BackgroundColor3=on and accent or tile
-    b.TextColor3=on and ink or muted
+	b.BackgroundColor3=on and accent or tile
+	b.TextColor3=on and slate or ink
+	b.BackgroundTransparency=on and .015 or .32
 end
 local gui=ui("ScreenGui",parent,{Name="MobileFPSPanel",ResetOnSpawn=false,DisplayOrder=25,
-    ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
-local panel=rect(gui,"Wardrobe",0,0,628,364,bg,21)
+	ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
+local panel=rect(gui,"Wardrobe",0,0,628,364,bg,30)
 panel.Active=true
 panel.AnchorPoint=Vector2.new(.5,.5)
 panel.Position=UDim2.fromScale(.5,.5)
-glass.panel(panel,rgb(28,56,80),rgb(8,18,38),.08)
+glass.panel(panel,.18)
 local scale=ui("UIScale",panel,{Scale=1})
 local inputService=game:GetService("UserInputService")
 local opener=ui("TextButton",gui,{Name="Open",Text="",TextSize=15,Font=Enum.Font.GothamBold,
-    TextColor3=ink,BackgroundColor3=ink,BorderSizePixel=0,AutoButtonColor=false,
-    Size=UDim2.fromOffset(58,58),Active=true,Visible=false},29)
-glass.panel(opener,rgb(50,166,189),rgb(20,50,96),.12)
+	TextColor3=ink,BackgroundColor3=ink,BorderSizePixel=0,AutoButtonColor=false,
+	Size=UDim2.fromOffset(58,58),Active=true,Visible=false},29)
+glass.panel(opener,.16)
 local launcherLabel=text(opener,"LauncherLabel",0,0,58,58,"Bhub",15,ink)
 launcherLabel.TextXAlignment=Enum.TextXAlignment.Center
 local drag,buttonX,buttonY=nil,14,84
 local function dock(x,y)
-    local size=gui.AbsoluteSize
-    buttonX=math.clamp(x,6,math.max(6,size.X-64))
-    buttonY=math.clamp(y,6,math.max(6,size.Y-64))
-    opener.Position=UDim2.fromOffset(buttonX,buttonY)
+	local size=gui.AbsoluteSize
+	buttonX=math.clamp(x,6,math.max(6,size.X-64))
+	buttonY=math.clamp(y,6,math.max(6,size.Y-64))
+	opener.Position=UDim2.fromOffset(buttonX,buttonY)
 end
 local touch=Enum.UserInputType.Touch
 local mouse=Enum.UserInputType.MouseButton1
 opener.InputBegan:Connect(function(ev)
-    if drag or not opener.Visible or not gui.Enabled then return end
-    if ev.UserInputType~=touch and ev.UserInputType~=mouse then return end
-    drag={source=ev,mouse=ev.UserInputType==mouse,x=ev.Position.X,y=ev.Position.Y,bx=buttonX,by=buttonY}
+	if drag or not opener.Visible or not gui.Enabled then return end
+	if ev.UserInputType~=touch and ev.UserInputType~=mouse then return end
+	drag={source=ev,mouse=ev.UserInputType==mouse,x=ev.Position.X,y=ev.Position.Y,bx=buttonX,by=buttonY}
 end)
 local moved=inputService.InputChanged:Connect(function(ev)
-    if not drag then return end
-    if ev~=drag.source and not (drag.mouse and ev.UserInputType==Enum.UserInputType.MouseMovement) then return end
-    local dx,dy=ev.Position.X-drag.x,ev.Position.Y-drag.y
-    if drag.dragged or dx*dx+dy*dy>=49 then
-        drag.dragged=true
-        dock(drag.bx+dx,drag.by+dy)
-    end
+	if not drag then return end
+	if ev~=drag.source and not (drag.mouse and ev.UserInputType==Enum.UserInputType.MouseMovement) then return end
+	local dx,dy=ev.Position.X-drag.x,ev.Position.Y-drag.y
+	if drag.dragged or dx*dx+dy*dy>=49 then
+		drag.dragged=true
+		dock(drag.bx+dx,drag.by+dy)
+	end
 end)
 local ended=inputService.InputEnded:Connect(function(ev)
-    if not drag or (ev~=drag.source and not (drag.mouse and ev.UserInputType==mouse)) then return end
-    local dx,dy=ev.Position.X-drag.x,ev.Position.Y-drag.y
-    local tap=not drag.dragged and dx*dx+dy*dy<49 and ev.UserInputState~=Enum.UserInputState.Cancel
-    drag=nil
-    if tap and gui.Enabled and opener.Visible then panel.Visible=true opener.Visible=false end
+	if not drag or (ev~=drag.source and not (drag.mouse and ev.UserInputType==mouse)) then return end
+	local dx,dy=ev.Position.X-drag.x,ev.Position.Y-drag.y
+	local tap=not drag.dragged and dx*dx+dy*dy<49 and ev.UserInputState~=Enum.UserInputState.Cancel
+	drag=nil
+	if tap and gui.Enabled and opener.Visible then panel.Visible=true opener.Visible=false end
 end)
 local blurred=inputService.WindowFocusReleased:Connect(function() drag=nil end)
-local logo=rect(panel,"Logo",14,12,36,36,ink,12)
-glass.panel(logo,rgb(89,224,229),rgb(27,95,157),.04)
+local logo=rect(panel,"Logo",16,12,40,40,ink,20)
+glass.panel(logo,.08)
 do
-    local mark=text(logo,"Monogram",0,0,36,36,"b",26,ink)
-    mark.TextXAlignment=Enum.TextXAlignment.Center
+	local mark=text(logo,"Monogram",0,-1,40,40,"b",27,ink)
+	mark.TextXAlignment=Enum.TextXAlignment.Center
 end
-text(panel,"Brand",60,10,78,24,"Bhub",19)
-glass.source=text(panel,"Subtitle",61,32,77,14,"ROBLOX",10,lilac)
+text(panel,"Brand",66,10,80,24,"Bhub",20)
+glass.source=text(panel,"Subtitle",67,34,77,14,"ROBLOX",10,lilac)
 local badge=text(panel,"FPS",0,0,72,34,"— FPS",13,mint)
 badge.TextXAlignment=Enum.TextXAlignment.Center
-local hide=btn(panel,"Hide",0,0,40,38,"−")
+local hide=btn(panel,"Hide",0,0,40,38,"")
+glass.icon(hide,"fold",0,0)
 hide.TextSize=23
 local graphics=btn(panel,"Graphics",0,0,96,38,"Giảm lag",slate)
 local settings=btn(panel,"Settings",0,0,72,38,"Khác",slate)
 -- Marketplace taxonomy and per-slot replacement rules.
 local shop={includeOff=true,group=1,buttons={},saved={},nextSave=0}
 shop.groups={
-    {"Tất cả"}, {"Bộ skin",nil,"BodyParts DynamicHeadAvatar"},
-    {"Áo","Shirt TShirt ShirtAccessory TShirtAccessory SweaterAccessory"},
-    {"Quần","Pants PantsAccessory ShortsAccessory"},
-    {"Khoác","JacketAccessory SweaterAccessory"},
-    {"Váy","DressSkirtAccessory"}, {"Giày",nil,"Shoes"},
-    {"Tóc","HairAccessory"}, {"Mũ","Hat"},
-    {"Mặt","Face FaceAccessory EyebrowAccessory EyelashAccessory"},
-    {"Cổ","NeckAccessory"}, {"Vai","ShoulderAccessory"}, {"Lưng","BackAccessory"},
-    {"Trước","FrontAccessory"}, {"Eo","WaistAccessory"},
-    {"Classic","Shirt Pants TShirt"}, {"Đầu","Head DynamicHead","DynamicHead"},
-    {"Animation",nil,"Animations"}, {"Emote","EmoteAnimation"},
-    {"Đầu động",nil,"DynamicHead"}, {"Makeup","FaceMakeup LipMakeup EyeMakeup"},
-    {"Áo 3D","ShirtAccessory TShirtAccessory"}, {"Quần 3D","PantsAccessory ShortsAccessory"},
-    {"Áo in","TShirt"}, {"Áo 2D","Shirt"}, {"Quần 2D","Pants"},
-    {"Mày, mi","EyebrowAccessory EyelashAccessory"}, {"Mặt 2D","Face"},
-    {"Động tác","IdleAnimation WalkAnimation RunAnimation JumpAnimation FallAnimation SwimAnimation ClimbAnimation"},
-    {"Cơ thể","Torso LeftArm RightArm LeftLeg RightLeg"}, {"Cả bộ",nil,"DynamicHeadAvatar"},
-    {"Miễn phí"}, {"Mắt","EyeMakeup"}, {"Môi","LipMakeup"}, {"Nền mặt","FaceMakeup"},
-    {"Trang phục","Shirt Pants TShirt ShirtAccessory TShirtAccessory SweaterAccessory DressSkirtAccessory JacketAccessory PantsAccessory ShortsAccessory","Shoes"},
-    {"Phụ kiện","Hat HairAccessory FaceAccessory NeckAccessory ShoulderAccessory FrontAccessory BackAccessory WaistAccessory"},
-    {"Áo len","SweaterAccessory"},{"Áo khoác","JacketAccessory"},{"Quần đùi","ShortsAccessory"},
-    {"Áo thun 3D","TShirtAccessory"},{"Lông mày","EyebrowAccessory"},{"Lông mi","EyelashAccessory"},
-    {"Phụ kiện mặt","FaceAccessory"},{"Giày lẻ","LeftShoeAccessory RightShoeAccessory"},
-    {"Tay & chân","LeftArm RightArm LeftLeg RightLeg"},{"Thân","Torso"}
+	{"Tất cả"}, {"Bộ skin",nil,"BodyParts DynamicHeadAvatar"},
+	{"Áo","Shirt TShirt ShirtAccessory TShirtAccessory SweaterAccessory"},
+	{"Quần","Pants PantsAccessory ShortsAccessory"},
+	{"Khoác","JacketAccessory SweaterAccessory"},
+	{"Váy","DressSkirtAccessory"}, {"Giày",nil,"Shoes"},
+	{"Tóc","HairAccessory"}, {"Mũ","Hat"},
+	{"Mặt","Face FaceAccessory EyebrowAccessory EyelashAccessory"},
+	{"Cổ","NeckAccessory"}, {"Vai","ShoulderAccessory"}, {"Lưng","BackAccessory"},
+	{"Trước","FrontAccessory"}, {"Eo","WaistAccessory"},
+	{"Classic","Shirt Pants TShirt"}, {"Đầu","Head DynamicHead","DynamicHead"},
+	{"Animation",nil,"Animations"}, {"Emote","EmoteAnimation"},
+	{"Đầu động",nil,"DynamicHead"}, {"Makeup","FaceMakeup LipMakeup EyeMakeup"},
+	{"Áo 3D","ShirtAccessory TShirtAccessory"}, {"Quần 3D","PantsAccessory ShortsAccessory"},
+	{"Áo in","TShirt"}, {"Áo 2D","Shirt"}, {"Quần 2D","Pants"},
+	{"Mày, mi","EyebrowAccessory EyelashAccessory"}, {"Mặt 2D","Face"},
+	{"Động tác","IdleAnimation WalkAnimation RunAnimation JumpAnimation FallAnimation SwimAnimation ClimbAnimation"},
+	{"Cơ thể","Torso LeftArm RightArm LeftLeg RightLeg"}, {"Cả bộ",nil,"DynamicHeadAvatar"},
+	{"Miễn phí"}, {"Mắt","EyeMakeup"}, {"Môi","LipMakeup"}, {"Nền mặt","FaceMakeup"},
+	{"Trang phục","Shirt Pants TShirt ShirtAccessory TShirtAccessory SweaterAccessory DressSkirtAccessory JacketAccessory PantsAccessory ShortsAccessory","Shoes"},
+	{"Phụ kiện","Hat HairAccessory FaceAccessory NeckAccessory ShoulderAccessory FrontAccessory BackAccessory WaistAccessory"},
+	{"Áo len","SweaterAccessory"},{"Áo khoác","JacketAccessory"},{"Quần đùi","ShortsAccessory"},
+	{"Áo thun 3D","TShirtAccessory"},{"Lông mày","EyebrowAccessory"},{"Lông mi","EyelashAccessory"},
+	{"Phụ kiện mặt","FaceAccessory"},{"Giày lẻ","LeftShoeAccessory RightShoeAccessory"},
+	{"Tay & chân","LeftArm RightArm LeftLeg RightLeg"},{"Thân","Torso"},
+	{"Dáng người",nil,"BodyParts DynamicHeadAvatar"}
 }
 shop.types={
-    Shirt={"shirt","Áo Classic","Shirt"}, Pants={"pants","Quần Classic","Pants"},
-    TShirt={"graphic","Áo in","GraphicTShirt"}, Face={"face","Mặt","Face"},
-    Head={"head","Đầu","Head"},DynamicHead={"head","Đầu","Head"},
-    ShirtAccessory={"top","Áo 3D",nil,"Shirt",4},TShirtAccessory={"top","Áo thun 3D",nil,"TShirt",3},
-    PantsAccessory={"bottom","Quần 3D",nil,"Pants",1},ShortsAccessory={"bottom","Quần ngắn",nil,"Shorts",1},
-    DressSkirtAccessory={"bottom","Váy",nil,"DressSkirt",2}, JacketAccessory={"jacket","Áo khoác",nil,"Jacket",6},
-    SweaterAccessory={"sweater","Áo len",nil,"Sweater",5},
-    Hat={"hat","Mũ",nil,"Hat"},HairAccessory={"hair","Tóc",nil,"Hair"},
-    FaceAccessory={"glasses","Phụ kiện mặt",nil,"Face"}, NeckAccessory={"neck","Cổ",nil,"Neck"},
-    ShoulderAccessory={"shoulder","Vai",nil,"Shoulder"},FrontAccessory={"front","Trước",nil,"Front"},
-    BackAccessory={"back","Lưng",nil,"Back"}, WaistAccessory={"waist","Eo",nil,"Waist"},
-    EyebrowAccessory={"brow","Lông mày",nil,"Eyebrow"},EyelashAccessory={"lash","Lông mi",nil,"Eyelash"},
-    Shoes={"shoes","Giày"}, HeadPack={"head","Đầu động"},
-    Animations={"motions","Gói chuyển động"}, EmoteAnimation={"emote","Emote"},
-    MoodAnimation={"mood","Biểu cảm","MoodAnimation"},
-    LeftShoeAccessory={"leftshoe","Giày trái",nil,"LeftShoe",7},
-    RightShoeAccessory={"rightshoe","Giày phải",nil,"RightShoe",7},
-    FaceMakeup={"Face","Trang điểm"}, EyeMakeup={"Eye","Trang điểm mắt"}, LipMakeup={"Lip","Son môi"}
+	Shirt={"shirt","Áo Classic","Shirt"}, Pants={"pants","Quần Classic","Pants"},
+	TShirt={"graphic","Áo in","GraphicTShirt"}, Face={"face","Mặt","Face"},
+	Head={"head","Đầu","Head"},DynamicHead={"head","Đầu","Head"},
+	ShirtAccessory={"top","Áo 3D",nil,"Shirt",4},TShirtAccessory={"top","Áo thun 3D",nil,"TShirt",3},
+	PantsAccessory={"bottom","Quần 3D",nil,"Pants",1},ShortsAccessory={"bottom","Quần ngắn",nil,"Shorts",1},
+	DressSkirtAccessory={"bottom","Váy",nil,"DressSkirt",2}, JacketAccessory={"jacket","Áo khoác",nil,"Jacket",6},
+	SweaterAccessory={"sweater","Áo len",nil,"Sweater",5},
+	Hat={"hat","Mũ",nil,"Hat"},HairAccessory={"hair","Tóc",nil,"Hair"},
+	FaceAccessory={"glasses","Phụ kiện mặt",nil,"Face"}, NeckAccessory={"neck","Cổ",nil,"Neck"},
+	ShoulderAccessory={"shoulder","Vai",nil,"Shoulder"},FrontAccessory={"front","Trước",nil,"Front"},
+	BackAccessory={"back","Lưng",nil,"Back"}, WaistAccessory={"waist","Eo",nil,"Waist"},
+	EyebrowAccessory={"brow","Lông mày",nil,"Eyebrow"},EyelashAccessory={"lash","Lông mi",nil,"Eyelash"},
+	Shape={"shape","Dáng người"}, Shoes={"shoes","Giày"}, HeadPack={"head","Đầu động"},
+	Animations={"motions","Gói chuyển động"}, EmoteAnimation={"emote","Emote"},
+	MoodAnimation={"mood","Biểu cảm","MoodAnimation"},
+	LeftShoeAccessory={"leftshoe","Giày trái",nil,"LeftShoe",7},
+	RightShoeAccessory={"rightshoe","Giày phải",nil,"RightShoe",7},
+	FaceMakeup={"Face","Trang điểm"}, EyeMakeup={"Eye","Trang điểm mắt"}, LipMakeup={"Lip","Son môi"}
 }
 shop.numeric={[2]="TShirt",[8]="Hat",[11]="Shirt",[12]="Pants",[17]="Head",[18]="Face",
-    [41]="HairAccessory",[42]="FaceAccessory",[43]="NeckAccessory",[44]="ShoulderAccessory",
-    [45]="FrontAccessory",[46]="BackAccessory",[47]="WaistAccessory",[64]="TShirtAccessory",
-    [65]="ShirtAccessory",[66]="PantsAccessory",[67]="JacketAccessory",[68]="SweaterAccessory",
-    [69]="ShortsAccessory",[72]="DressSkirtAccessory",[76]="EyebrowAccessory",[77]="EyelashAccessory",[79]="DynamicHead"}
+	[41]="HairAccessory",[42]="FaceAccessory",[43]="NeckAccessory",[44]="ShoulderAccessory",
+	[45]="FrontAccessory",[46]="BackAccessory",[47]="WaistAccessory",[64]="TShirtAccessory",
+	[65]="ShirtAccessory",[66]="PantsAccessory",[67]="JacketAccessory",[68]="SweaterAccessory",
+	[69]="ShortsAccessory",[72]="DressSkirtAccessory",[76]="EyebrowAccessory",[77]="EyelashAccessory",[79]="DynamicHead"}
 shop.states={{"Idle","Đứng",51},{"Walk","Đi bộ",55},{"Run","Chạy",53},{"Jump","Nhảy",52},
-    {"Fall","Rơi",50},{"Swim","Bơi",54},{"Climb","Leo",48}}
+	{"Fall","Rơi",50},{"Swim","Bơi",54},{"Climb","Leo",48}}
 for _,v in ipairs(shop.states) do
-    local name=v[1].."Animation"
-    shop.types[name]={name,v[2],name}
-    shop.numeric[v[3]]=name
+	local name=v[1].."Animation"
+	shop.types[name]={name,v[2],name}
+	shop.numeric[v[3]]=name
 end
 for i,v in ipairs({"Torso","RightArm","LeftArm","LeftLeg","RightLeg"}) do
-    shop.types[v]={v,({"Thân","Tay phải","Tay trái","Chân trái","Chân phải"})[i],v}
-    shop.numeric[26+i]=v
+	shop.types[v]={v,({"Thân","Tay phải","Tay trái","Chân trái","Chân phải"})[i],v}
+	shop.numeric[26+i]=v
 end
 for id,v in pairs({[61]="EmoteAnimation",[70]="LeftShoeAccessory",[71]="RightShoeAccessory",
-    [78]="MoodAnimation",[88]="FaceMakeup",[89]="LipMakeup",[90]="EyeMakeup"}) do
-    shop.numeric[id]=v
+	[78]="MoodAnimation",[88]="FaceMakeup",[89]="LipMakeup",[90]="EyeMakeup"}) do
+	shop.numeric[id]=v
 end
 function shop.assetType(v)
-    if not v then return nil end
-    return shop.numeric[tonumber(tostring(v))] or tostring(v):match("([%w]+)$")
+	if not v then return nil end
+	return shop.numeric[tonumber(tostring(v))] or tostring(v):match("([%w]+)$")
 end
 shop.bundleTypes={"BodyParts","Animations","Shoes","DynamicHead","DynamicHeadAvatar"}
 shop.words={
-    {"bộ đồ",2,""},{"bộ skin",2,""},{"skin",2,""},{"phụ kiện",37,""},{"trang phục",36,""},
-    {"hoodie",5,"hoodie"},{"hair",8,"hair"},{"pants",4,"pants"},{"shirt",3,"shirt"},
-    {"giày lẻ",45,""},{"áo sweater",38,"sweater"},{"áo hoodie",5,"hoodie"},
-    {"gói chuyển động",18,""},{"chuyển động",18,""},{"gói animation",18,""},{"animation",18,""},
-    {"biểu cảm",19,""},{"điệu nhảy",19,"dance"},{"nhảy",19,"dance"},{"emote",19,""},
-    {"đầu động",20,""},{"trang điểm",21,""},{"lông mi",27,"eyelashes"},{"lông mày",27,"eyebrows"},
-    {"áo 3d",22,""},{"quần 3d",23,""},{"áo 2d",25,""},{"quần 2d",26,""},{"miễn phí",32,""},
-    {"áo khoác",5,"jacket"},{"áo len",5,"sweater"},{"áo thun",3,"tshirt"},{"áo",3,"shirt"},
-    {"quần jean",4,"jeans"},{"quần dài",4,"pants"},{"quần đùi",4,"shorts"},{"quần",4,"pants"},
-    {"váy",6,"dress"},{"giày",7,"shoes"},{"tóc",8,"hair"},{"nón",9,"hat"},{"mũ",9,"hat"},
-    {"kính",10,"glasses"},{"mặt",10,"face"},{"dây chuyền",11,"necklace"},{"cánh",13,"wings"},
-    {"ba lô",13,"backpack"},{"balo",13,"backpack"},{"đầu",17,"head"}
+	{"dáng người",48,""},{"thân người",48,""},{"bộ đồ",2,""},{"bộ skin",2,""},{"skin",2,""},{"phụ kiện",37,""},{"trang phục",36,""},
+	{"hoodie",5,"hoodie"},{"hair",8,"hair"},{"pants",4,"pants"},{"shirt",3,"shirt"},
+	{"giày lẻ",45,""},{"áo sweater",38,"sweater"},{"áo hoodie",5,"hoodie"},
+	{"gói chuyển động",18,""},{"chuyển động",18,""},{"gói animation",18,""},{"animation",18,""},
+	{"biểu cảm",19,""},{"điệu nhảy",19,"dance"},{"nhảy",19,"dance"},{"emote",19,""},
+	{"đầu động",20,""},{"trang điểm",21,""},{"lông mi",27,"eyelashes"},{"lông mày",27,"eyebrows"},
+	{"áo 3d",22,""},{"quần 3d",23,""},{"áo 2d",25,""},{"quần 2d",26,""},{"miễn phí",32,""},
+	{"áo khoác",5,"jacket"},{"áo len",5,"sweater"},{"áo thun",3,"tshirt"},{"áo",3,"shirt"},
+	{"quần jean",4,"jeans"},{"quần dài",4,"pants"},{"quần đùi",4,"shorts"},{"quần",4,"pants"},
+	{"váy",6,"dress"},{"giày",7,"shoes"},{"tóc",8,"hair"},{"nón",9,"hat"},{"mũ",9,"hat"},
+	{"kính",10,"glasses"},{"mặt",10,"face"},{"dây chuyền",11,"necklace"},{"cánh",13,"wings"},
+	{"ba lô",13,"backpack"},{"balo",13,"backpack"},{"đầu",17,"head"}
 }
 function shop.parse(word)
-    local q=word:lower():gsub("^Á","á"):gsub("^Đ","đ"):gsub("^%s+",""):gsub("%s+$","")
-    for _,item in ipairs(shop.words) do
-        if q==item[1] or q:sub(1,#item[1]+1)==item[1].." " then
-            local rest=q:sub(#item[1]+1)
-            q=item[3]..rest
-            for _,pair in ipairs({{"đen","black"},{"trắng","white"},{"hồng","pink"},{"đỏ","red"},
-                {"xanh","blue"},{"tím","purple"},{"vàng","yellow"},{"rộng","baggy"}}) do
-                q=q:gsub(" "..pair[1]," "..pair[2])
-            end
-            return item[2],(q:gsub("^%s+",""))
-        end
-    end
-    return nil,word
+	local q=word:lower():gsub("^Á","á"):gsub("^Đ","đ"):gsub("^%s+",""):gsub("%s+$","")
+	for _,item in ipairs(shop.words) do
+		if q==item[1] or q:sub(1,#item[1]+1)==item[1].." " then
+			local rest=q:sub(#item[1]+1)
+			q=item[3]..rest
+			for _,pair in ipairs({{"đen","black"},{"trắng","white"},{"hồng","pink"},{"đỏ","red"},
+				{"xanh","blue"},{"tím","purple"},{"vàng","yellow"},{"rộng","baggy"}}) do
+				q=q:gsub(" "..pair[1]," "..pair[2])
+			end
+			return item[2],(q:gsub("^%s+",""))
+		end
+	end
+	return nil,word
 end
 function shop.label(e)
-    if e.userId then return "@"..e.username end
-    if e.saved then return #e.items.." món" end
-    if e.offSale then return "Ngừng bán" end
-    if e.component then return "Trong gói" end
-    if e.account then return "Avatar công khai" end
-    if e.directOutfit then return "Bộ Roblox" end
-    if e.price==nil then return "Chưa có giá" end
-    return e.price==0 and "Miễn phí" or ("R$ "..tostring(e.price))
+	if e.userId then return "@"..e.username end
+	if e.saved then return #e.items.." món" end
+	if e.offSale then return "Ngừng bán" end
+	if e.component then return "Trong gói" end
+	if e.account then return "Avatar công khai" end
+	if e.directOutfit then return "Bộ Roblox" end
+	if e.price==nil then return "Chưa có giá" end
+	return e.price==0 and "Miễn phí" or ("R$ "..tostring(e.price))
 end
 function shop.active(e,p)
-    if not p then return false end
-    if p.entry.id==e.id then return true end
-    for _,item in ipairs(p.items) do if item.id==e.id then return true end end
-    return false
+	if not p then return false end
+	if p.entry.id==e.id then return true end
+	for _,item in ipairs(p.items) do if item.id==e.id then return true end end
+	return false
 end
 
 local wardrobe=rect(panel,"SkinStudio",0,0,730,420)
-local hero=rect(wardrobe,"Hero",14,60,200,306,ink,16)
-glass.panel(hero,rgb(50,103,128),rgb(23,35,64),.13)
+local hero=rect(wardrobe,"Hero",14,60,200,306,ink,26)
+glass.panel(hero,.2)
 local heroImg=pic(hero,"HeroArt",4,20,192,160)
 shop.inspect=btn(hero,"Inspect3D",10,8,55,36,"3D",slate)
 shop.splitButton=btn(hero,"SplitBundle",100,121,76,36,"Tách bộ",slate)
 shop.splitButton.TextSize=12
 shop.splitButton.Visible=false
 shop.inspect.Visible=false
-local favorite=btn(hero,"Favorite",152,9,39,36,"☆",slate)
-favorite.TextSize=23
+local favorite=btn(hero,"Favorite",152,9,39,36,"",slate)
+glass.icon(favorite,"bookmark",0,0)
 local title=text(hero,"Title",12,164,176,25,"",16)
+title.TextWrapped=true
 local price=text(hero,"Cost",12,190,176,19,"",12,lilac)
 local wearButton=btn(hero,"Wear",10,213,180,42,"Mặc ngay",accent)
-local shuffle=btn(hero,"Shuffle",10,260,180,36,"Chọn giúp",slate)
+local shuffle=btn(hero,"Shuffle",10,260,180,36,"Ngẫu nhiên",slate)
+shuffle.TextSize=12
+wearButton.TextSize=13
 local caption=text(hero,"Caption",12,10,125,18,"ĐANG CHỌN",11,lilac)
 local right=rect(wardrobe,"Right",226,60,490,306)
 local browse=btn(right,"Browse",0,0,100,38,"Catalog")
 local server=btn(right,"Server",0,0,100,38,"Máy chủ")
 local picks=btn(right,"Picks",0,0,100,38,"Tủ đồ")
 local nav={browse,server,picks}
-local underline=rect(right,"Underline",0,37,150,3,lilac,2)
+shop.track=rect(right,"TabRail",0,0,490,42,rgb(201,201,203),22)
+shop.track.BackgroundTransparency=.5
+shop.track.ZIndex=1
+shop.slider=rect(shop.track,"Selection",4,4,110,34,slate,18)
+glass.surface(shop.slider,.04,true)
+function shop.selectTab(index,width)
+	local cell=(width-8)/3
+	local goal=UDim2.fromOffset(4+(index-1)*cell,4)
+	shop.slider.Size=UDim2.fromOffset(cell,34)
+	if shop.slide then shop.slide:Cancel() shop.slide=nil end
+	if not glass.light and TweenInfo and shop.lastTab and shop.lastTab~=index and shop.railWidth==width then
+		local curve=TweenInfo.new(.18,Enum.EasingStyle.Quart,Enum.EasingDirection.Out)
+		shop.slide=game:GetService("TweenService"):Create(shop.slider,curve,{Position=goal})
+		shop.slide:Play()
+	else
+		shop.slider.Position=goal
+	end
+	shop.railWidth,shop.lastTab=width,index
+end
+for i,b in ipairs(nav) do
+	b.ZIndex=2
+	b.TextSize=13
+	b.Text="      "..b.Text
+	glass.icon(b,({"tiles","people","hanger"})[i],-30,0)
+end
 local closet=rect(right,"Closet",0,46,490,262)
 local input=ui("TextBox",closet,{Name="Keyword",Text="",PlaceholderText="Tên, ID, @user",
-    Font=Enum.Font.Gotham,TextSize=14,TextColor3=ink,PlaceholderColor3=muted,
-    BackgroundColor3=slate,ClearTextOnFocus=false,BorderSizePixel=0},11)
-local search=btn(closet,"Search",0,0,60,36,"Tìm",tile)
+	Font=Enum.Font.Gotham,TextSize=14,TextColor3=ink,PlaceholderColor3=muted,
+	BackgroundColor3=slate,ClearTextOnFocus=false,BorderSizePixel=0},22)
+input.TextXAlignment=Enum.TextXAlignment.Left
+ui("UIPadding",input,{PaddingLeft=UDim.new(0,15),PaddingRight=UDim.new(0,12)})
+local search=btn(closet,"Search",0,0,44,38,"",slate)
+glass.icon(search,"search",0,0)
 local sortButton=btn(closet,"Sort",0,0,112,36,"Đề xuất  ▾",tile)
 sortButton.TextSize=13
+glass.icon(sortButton,"filter",-37,0)
 local filters={}
 local sortLabels={"Đề xuất","Bán chạy","Mới","Giá thấp","Yêu thích nhất","Giá cao"}
 local savedLabels={"Có sẵn","Đã lưu","Đã thử","Đang mặc"}
 local shelves={}
 for i,kind in ipairs(savedLabels) do
-    shelves[i]=btn(closet,"Shelf"..i,0,0,100,35,kind,slate)
-    shelves[i].TextSize=13
+	shelves[i]=btn(closet,"Shelf"..i,0,0,100,35,kind,slate)
+	shelves[i].TextSize=13
 end
 local strip=ui("ScrollingFrame",closet,{Name="Categories",BackgroundTransparency=1,BorderSizePixel=0,
-    ScrollBarThickness=2,ScrollBarImageColor3=lilac,ScrollingDirection=Enum.ScrollingDirection.X,
-    CanvasSize=UDim2.fromOffset(0,0),CanvasPosition=Vector2.new(0,0),Active=true,ClipsDescendants=true})
+	ScrollBarThickness=2,ScrollBarImageColor3=lilac,ScrollingDirection=Enum.ScrollingDirection.X,
+	CanvasSize=UDim2.fromOffset(0,0),CanvasPosition=Vector2.new(0,0),Active=true,ClipsDescendants=true})
 do
-    local x=0
-    shop.quick={}
-    for _,i in ipairs({1,2,36,37,8,18,19,20,21,32,3,4,5,6,7,9,10,16}) do
-        local g=shop.groups[i]
-        local width=math.max(52,math.min(126,25+(utf8.len(g[1]) or 6)*8))
-        local b=btn(strip,"Group"..i,x,0,width,32,g[1],slate)
-        b.TextSize=13
-        shop.quick[i]=b
-        x=x+width+6
-    end
-    strip.CanvasSize=UDim2.fromOffset(x,0)
+	local x=0
+	shop.quick={}
+	for _,i in ipairs({1,2,48,36,37,8,18,19,20,21,32,3,4,5,6,7,9,10,16}) do
+		local g=shop.groups[i]
+		local width=math.max(60,math.min(126,28+(utf8.len(g[1]) or 6)*7))
+		local b=btn(strip,"Group"..i,x,0,width,32,g[1],slate)
+		b.TextSize=13
+		shop.quick[i]=b
+		x=x+width+6
+	end
+	strip.CanvasSize=UDim2.fromOffset(x,0)
 end
 local grid=ui("ScrollingFrame",closet,{Name="Results",BorderSizePixel=0,BackgroundTransparency=1,
-    ScrollingDirection=Enum.ScrollingDirection.Y,ScrollBarThickness=4,ScrollBarImageColor3=lilac,
-    CanvasSize=UDim2.fromOffset(0,0),CanvasPosition=Vector2.new(0,0),Active=true,ClipsDescendants=true})
+	ScrollingDirection=Enum.ScrollingDirection.Y,ScrollBarThickness=4,ScrollBarImageColor3=lilac,
+	CanvasSize=UDim2.fromOffset(0,0),CanvasPosition=Vector2.new(0,0),Active=true,ClipsDescendants=true})
 local more=btn(grid,"More",2,0,300,38,"Xem thêm",slate)
 local empty=text(closet,"Empty",4,46,290,120,"",14,muted)
 empty.TextWrapped=true
@@ -349,74 +441,81 @@ local columns,cardW,rowH,gridH=4,112,112,220
 local draw
 -- Reuse only the visible rows and one row of padding on either side.
 for i=1,24 do
-    local b=btn(grid,"Item"..i,0,0,112,104,"",ink)
-    gradient(b,rgb(59,89,115),rgb(26,47,71))
-    local art=pic(b,"Preview",0,0,78,70)
-    local label=text(b,"NameLabel",6,66,100,20,"",12)
-    local cost=text(b,"Price",6,85,100,16,"",11,mint)
-    local star=text(b,"Mark",7,3,20,20,"",15,lilac)
-    local edge=stroke(b,lilac)
-    b.Visible=false
-    cards[i]={button=b,pic=art,title=label,cost=cost,star=star,edge=edge}
+	local b=btn(grid,"Item"..i,0,0,112,104,"",ink)
+	b.BackgroundColor3=slate
+	gradient(b,slate,rgb(236,236,238)).Rotation=85
+	local art=pic(b,"Preview",0,0,78,70)
+	local label=text(b,"NameLabel",6,66,100,20,"",12)
+	local cost=text(b,"Price",6,85,100,16,"",11,mint)
+	local star=rect(b,"Mark",10,10,7,7,ink,4)
+	label.TextXAlignment=Enum.TextXAlignment.Center
+	cost.TextXAlignment=Enum.TextXAlignment.Center
+	cost.Font=Enum.Font.Gotham
+	local edge=stroke(b,rgb(86,86,89))
+	edge.Thickness=1.35
+	b.Visible=false
+	cards[i]={button=b,pic=art,title=label,cost=cost,star=star,edge=edge}
 end
-local menu=rect(panel,"Sorting",0,0,730,454,bg,21)
+local menu=rect(panel,"Sorting",0,0,730,454,bg,30)
 menu.Visible=false
 menu.ZIndex=7
 menu.Active=true
-glass.panel(menu,rgb(28,57,82),rgb(11,23,44),.015)
+glass.panel(menu,.04)
 do
-    local heading=text(menu,"SheetTitle",18,13,200,34,"Khám phá",19)
-    local done=btn(menu,"Done",0,0,88,36,"Đóng")
-    done.Activated:Connect(function() menu.Visible=false end)
-    local scroll=ui("ScrollingFrame",menu,{Name="Directory",Active=true,BackgroundTransparency=1,
-        BorderSizePixel=0,ScrollBarThickness=3,ScrollBarImageColor3=lilac,
-        ScrollingDirection=Enum.ScrollingDirection.Y,CanvasPosition=Vector2.new(0,0)})
-    local sections={
-        {"SẮP XẾP",{}},{"NGUỒN KẾT QUẢ",{}},
-        {"KHÁM PHÁ",{1,2,31,32,36,37}},{"ÁO QUẦN",{3,4,5,6,7,16,22,23,24,25,26,38,39,40,41}},
-        {"ĐẦU & KHUÔN MẶT",{8,10,17,20,21,27,28,33,34,35,42,43,44}},
-        {"PHỤ KIỆN",{9,11,12,13,14,15,45}},{"CHUYỂN ĐỘNG & CƠ THỂ",{18,19,29,30,46,47}}
-    }
-    for i,label in ipairs(sortLabels) do
-        filters[i]=btn(scroll,"Filter"..i,0,0,100,38,label,slate)
-    end
-    shop.off=btn(scroll,"OffSale",0,0,100,38,"Đồ ngừng bán")
-    shop.localOnly=btn(scroll,"LocalIndex",0,0,100,38,"Có sẵn")
-    shop.related=btn(scroll,"Similar",0,0,100,38,"Tương tự")
-    shop.reset=btn(scroll,"ClearFilters",0,0,100,38,"Xóa bộ lọc")
-    sections[1].buttons=filters
-    sections[2].buttons={shop.off,shop.localOnly,shop.related,shop.reset}
-    for _,row in ipairs(sections) do
-        row.label=text(scroll,"SectionLabel",0,0,290,23,row[1],11,lilac)
-        row.buttons=row.buttons or {}
-        for _,i in ipairs(row[2]) do
-            local b=btn(scroll,"Category"..i,0,0,100,38,shop.groups[i][1],tile)
-            shop.buttons[i]=b
-            table.insert(row.buttons,b)
-        end
-    end
-    function shop.fitSheet(w,h)
-        place(menu,0,0,w,h)
-        place(done,w-105,10,88,38)
-        place(scroll,14,55,w-28,h-68)
-        local n=w>500 and 4 or 2
-        local cell=(w-38-8*(n-1))/n
-        local y=0
-        for _,row in ipairs(sections) do
-            place(row.label,4,y,w-42,24)
-            y=y+29
-            for i,b in ipairs(row.buttons) do
-                place(b,2+((i-1)%n)*(cell+8),y+math.floor((i-1)/n)*46,cell,39)
-                b.TextSize=13
-            end
-            y=y+math.ceil(#row.buttons/n)*46+9
-        end
-        scroll.CanvasSize=UDim2.fromOffset(0,y+4)
-    end
+	local heading=text(menu,"SheetTitle",22,13,220,38,"Bộ lọc và danh mục",18)
+	local done=btn(menu,"Done",0,0,40,40,"")
+	glass.icon(done,"close",0,0)
+	done.Activated:Connect(function() menu.Visible=false end)
+	local scroll=ui("ScrollingFrame",menu,{Name="Directory",Active=true,BackgroundTransparency=1,
+		BorderSizePixel=0,ScrollBarThickness=3,ScrollBarImageColor3=lilac,
+		ScrollingDirection=Enum.ScrollingDirection.Y,CanvasPosition=Vector2.new(0,0)})
+	local sections={
+		{"SẮP XẾP",{}},{"NGUỒN KẾT QUẢ",{}},
+		{"KHÁM PHÁ",{1,2,48,31,32,36,37}},{"ÁO QUẦN",{3,4,5,6,7,16,22,23,24,25,26,38,39,40,41}},
+		{"ĐẦU & KHUÔN MẶT",{8,10,17,20,21,27,28,33,34,35,42,43,44}},
+		{"PHỤ KIỆN",{9,11,12,13,14,15,45}},{"CHUYỂN ĐỘNG & CƠ THỂ",{18,19,29,30,46,47}}
+	}
+	for i,label in ipairs(sortLabels) do
+		filters[i]=btn(scroll,"Filter"..i,0,0,100,38,label,slate)
+	end
+	shop.off=btn(scroll,"OffSale",0,0,100,38,"Đồ ngừng bán")
+	shop.localOnly=btn(scroll,"LocalIndex",0,0,100,38,"Có sẵn")
+	shop.related=btn(scroll,"Similar",0,0,100,38,"Tương tự")
+	shop.reset=btn(scroll,"ClearFilters",0,0,100,38,"Xóa bộ lọc")
+	sections[1].buttons=filters
+	sections[2].buttons={shop.off,shop.localOnly,shop.related,shop.reset}
+	for _,row in ipairs(sections) do
+		row.label=text(scroll,"SectionLabel",0,0,290,23,row[1],11,lilac)
+		row.buttons=row.buttons or {}
+		for _,i in ipairs(row[2]) do
+			local b=btn(scroll,"Category"..i,0,0,100,38,shop.groups[i][1],tile)
+			shop.buttons[i]=b
+			table.insert(row.buttons,b)
+		end
+	end
+	function shop.fitSheet(w,h)
+		place(menu,0,0,w,h)
+		place(done,w-56,12,40,40)
+		place(scroll,14,55,w-28,h-68)
+		local n=w>500 and 4 or 2
+		local cell=(w-38-8*(n-1))/n
+		local y=0
+		for _,row in ipairs(sections) do
+			place(row.label,4,y,w-42,24)
+			y=y+29
+			for i,b in ipairs(row.buttons) do
+				place(b,2+((i-1)%n)*(cell+8),y+math.floor((i-1)/n)*46,cell,39)
+				b.TextSize=13
+			end
+			y=y+math.ceil(#row.buttons/n)*46+9
+		end
+		scroll.CanvasSize=UDim2.fromOffset(0,y+4)
+	end
 end
-local extras=rect(panel,"Utilities",14,60,702,304,slate,16)
-glass.panel(extras,rgb(35,68,91),rgb(15,31,53),.09)
-local back=btn(extras,"Back",12,12,115,38,"‹  Trang phục")
+local extras=rect(panel,"Utilities",14,60,702,304,slate,26)
+glass.panel(extras,.14)
+local back=btn(extras,"Back",14,14,104,38,"     Trở lại")
+glass.icon(back,"back",-30,0)
 local section=text(extras,"Section",145,12,180,38,"",17,ink)
 local sys=rect(extras,"System",0,60,396,232)
 local gfx=rect(extras,"Performance",0,60,396,232)
@@ -425,8 +524,8 @@ local stats=text(gfx,"Stats",0,50,396,20,"",13,mint)
 local profileLabel=text(gfx,"OptionsHeader",0,82,290,20,"CHI TIẾT MUỐN GIẢM",11,muted)
 local options={}
 for i,caption in ipairs({"Bóng đổ","Hiệu ứng","Trang trí"}) do
-    options[i]={caption=caption,on=true,button=btn(gfx,"Option"..i,0,109,120,42,caption)}
-    highlight(options[i].button,true)
+	options[i]={caption=caption,on=true,button=btn(gfx,"Option"..i,0,109,120,42,caption)}
+	highlight(options[i].button,true)
 end
 local hint=text(gfx,"Hint",0,160,396,54,"Tự giảm viền sáng khi FPS thấp. Giữ chất liệu avatar.",13,muted)
 hint.Font=Enum.Font.Gotham
@@ -435,8 +534,8 @@ glass.control=btn(gfx,"Quality",0,0,150,40,"Giao diện  ·  Tự động",slate
 glass.control.TextSize=13
 glass.note=hint
 glass.control.Activated:Connect(function()
-    glass.mode=glass.mode%3+1
-    glass.apply(glass.mode==2 or (glass.mode==1 and glass.light))
+	glass.mode=glass.mode%3+1
+	glass.apply(glass.mode==2 or (glass.mode==1 and glass.light))
 end)
 glass.surface(input,.21,false)
 local static=btn(sys,"Static",0,0,190,42,"Dáng tĩnh")
@@ -447,157 +546,175 @@ log.TextWrapped=true
 log.TextYAlignment=Enum.TextYAlignment.Top
 log.Font=Enum.Font.Gotham
 local resetDock=btn(sys,"ResetDock",0,164,190,42,"Đặt lại nút")
-local close=btn(sys,"Exit",0,164,190,42,"Đóng Bhub",rgb(66,37,52))
+local close=btn(sys,"Exit",0,164,190,42,"Đóng Bhub",rgb(255,239,239))
 close.TextColor3=red
 resetDock.Activated:Connect(function() dock(14,84) end)
 local footer=rect(panel,"Footer",14,321,600,34)
-local dot=rect(footer,"Dot",0,14,7,7,mint,4)
+local dot=rect(footer,"Dot",0,17,7,7,mint,4)
 local message=text(footer,"Status",15,0,480,34,"",13,muted)
 message.Font=Enum.Font.Gotham
 message.TextWrapped=true
 local saveSet=btn(footer,"SaveSet",0,0,84,36,"Lưu bộ",tile)
 local undo=btn(footer,"Undo",0,0,89,36,"Về gốc")
 local updateLine,layoutWidth,playerSearch=nil,490,false
+function shop.placeSearch(width,users)
+	local field=width-(users and 52 or 180)
+	place(input,0,0,field,38)
+	place(search,field+8,0,44,38)
+	place(sortButton,width-120,0,120,38)
+end
+function shop.heroLayout()
+	local both=shop.inspect.Visible and shop.splitButton.Visible
+	local actions=shop.inspect.Visible or shop.splitButton.Visible
+	if shop.tall then
+		place(heroImg,10,10,124,actions and 114 or 156)
+		place(shop.inspect,10,128,both and 44 or 126,38)
+		place(shop.splitButton,both and 58 or 10,128,both and 78 or 126,38)
+	else
+		place(heroImg,12,46,196,actions and 140 or 180)
+		place(shop.inspect,14,192,both and 68 or 192,36)
+		place(shop.splitButton,both and 88 or 14,192,both and 118 or 192,36)
+	end
+end
 local function fit()
-    drag=nil
-    dock(buttonX,buttonY)
-    local size=gui.AbsoluteSize
-    local tall=size.Y>size.X
-    local w,h=tall and 370 or 730,tall and 646 or 454
-    local rw=tall and 342 or 490
-    panel.Size=UDim2.fromOffset(w,h)
-    wardrobe.Size=panel.Size
-    scale.Scale=math.min(1.25,math.max(.25,math.min((size.X-10)/w,(size.Y-10)/h)))
-    place(hide,w-54,11,40,38)
-    place(settings,w-130,11,68,38)
-    place(graphics,w-232,11,94,38)
-    place(badge,w-310,13,70,34)
-    badge.Visible=not tall
-    if tall then
-        place(hero,14,60,342,154)
-        place(heroImg,0,3,132,148)
-        place(shop.inspect,5,112,47,36)
-        place(shop.splitButton,55,112,74,36)
-        place(favorite,294,8,39,36)
-        place(caption,137,10,143,18)
-        place(title,137,41,196,23)
-        place(price,137,67,194,18)
-        place(wearButton,136,100,100,42)
-        place(shuffle,242,100,92,42)
-    else
-        place(hero,14,60,200,306)
-        place(heroImg,4,18,192,152)
-        place(shop.inspect,8,121,52,36)
-        place(shop.splitButton,115,121,76,36)
-        place(favorite,152,9,39,36)
-        place(caption,12,10,130,18)
-        place(title,12,165,176,23)
-        place(price,12,188,176,18)
-        place(wearButton,10,212,180,40)
-        place(shuffle,10,258,180,38)
-    end
-    place(right,tall and 14 or 226,tall and 226 or 60,rw,306)
-    layoutWidth=rw
-    local cw=(rw-16)/3
-    for i,b in ipairs(nav) do
-        place(b,(i-1)*(cw+8),0,cw,36)
-        b.BackgroundTransparency=1
-
-    end
-    for i,b in ipairs(shelves) do
-        local sw=(rw-15)/4
-        b.TextSize=tall and 12 or 13
-        place(b,(i-1)*(sw+5),0,sw,36)
-    end
-    place(closet,0,46,rw,300)
-    place(strip,0,42,rw,36)
-    place(input,0,0,rw-(playerSearch and 62 or 180),36)
-    place(search,rw-(playerSearch and 55 or 173),0,55,36)
-    place(sortButton,rw-111,0,111,36)
-    shop.fitSheet(w,h)
-    columns=tall and 3 or 4
-    cardW=(rw-12-(columns-1)*8)/columns
-    shop.gridHeight=tall and 278 or 252
-    shop.width=rw
-    gridH=shop.gridHeight-(strip.Visible and 38 or 0)
-    place(grid,0,strip.Visible and 81 or 43,rw,gridH)
-    place(empty,5,60,rw-10,140)
-    for _,c in ipairs(cards) do
-        place(c.pic,(cardW-76)/2,1,76,67)
-        place(c.title,7,67,cardW-14,18)
-        place(c.cost,7,85,cardW-14,16)
-    end
-    local ew=tall and 342 or 590
-    place(extras,(w-ew)/2,(h-306)/2+4,ew,306)
-    local content=ew-32
-    local half=(content-8)/2
-    place(sys,16,65,content,225)
-    place(gfx,16,65,content,225)
-    place(toggle,0,0,content,44)
-    place(stats,0,52,content,20)
-    place(profileLabel,0,85,content,18)
-    for i,v in ipairs(options) do place(v.button,(i-1)*(content+8)/3,111,(content-16)/3,42) end
-    place(glass.control,0,162,content,36)
-    place(hint,0,200,content,29)
-    hint.TextSize=11
-    place(static,0,0,half,42)
-    place(timer,half+8,0,half,42)
-    place(photo,0,50,content,42)
-    place(log,0,100,content,70)
-    place(resetDock,0,180,half,42)
-    place(close,half+8,180,half,42)
-    place(footer,14,h-44,w-28,36)
-    place(message,15,0,w-(saveSet.Visible and 230 or 140),36)
-    place(saveSet,w-208,0,84,36)
-    if shop.fitStudio then shop.fitStudio(w,h) end
-    shop.panelWidth=w
-    place(undo,w-117,0,89,36)
-    if updateLine then updateLine() end
-    if draw then draw() end
+	drag=nil
+	dock(buttonX,buttonY)
+	local size=gui.AbsoluteSize
+	local tall=size.Y>size.X
+	local w,h=tall and 386 or 766,tall and 696 or 484
+	local rw=tall and 354 or 498
+	panel.Size=UDim2.fromOffset(w,h)
+	wardrobe.Size=panel.Size
+	scale.Scale=math.min(1.25,math.max(.25,math.min((size.X-12)/w,(size.Y-12)/h)))
+	place(hide,w-56,12,40,40)
+	place(settings,w-134,12,70,40)
+	place(graphics,w-240,12,98,40)
+	place(badge,w-322,12,74,40)
+	badge.Visible=not tall
+	shop.tall=tall
+	if tall then
+		place(hero,16,64,354,176)
+		place(favorite,304,10,40,40)
+		place(caption,146,14,150,28)
+		place(title,146,48,194,42)
+		place(price,146,92,194,22)
+		place(wearButton,144,128,104,38)
+		place(shuffle,254,128,90,38)
+		title.TextSize=16
+	else
+		place(hero,16,64,220,356)
+		place(favorite,166,10,40,40)
+		place(caption,16,16,144,26)
+		place(title,14,232,192,42)
+		place(price,14,276,192,20)
+		place(wearButton,12,302,102,42)
+		place(shuffle,120,302,88,42)
+		title.TextSize=17
+	end
+	shop.heroLayout()
+	place(right,tall and 16 or 252,tall and 254 or 64,rw,tall and 380 or 356)
+	layoutWidth=rw
+	place(shop.track,0,0,rw,42)
+	local cw=(rw-8)/3
+	for i,b in ipairs(nav) do
+		place(b,4+(i-1)*cw,4,cw,34)
+	end
+	for i,b in ipairs(shelves) do
+		local sw=(rw-18)/4
+		b.TextSize=tall and 12 or 13
+		place(b,(i-1)*(sw+6),0,sw,38)
+	end
+	place(closet,0,50,rw,tall and 330 or 306)
+	place(strip,0,46,rw,36)
+	shop.placeSearch(rw,playerSearch)
+	shop.fitSheet(w,h)
+	columns=tall and 3 or 4
+	cardW=(rw-12-(columns-1)*8)/columns
+	shop.gridHeight=tall and 284 or 260
+	shop.width=rw
+	gridH=shop.gridHeight-(strip.Visible and 42 or 0)
+	place(grid,0,strip.Visible and 88 or 46,rw,gridH)
+	place(empty,10,94,rw-20,112)
+	for _,c in ipairs(cards) do
+		place(c.pic,(cardW-80)/2,3,80,62)
+		place(c.title,8,65,cardW-16,18)
+		place(c.cost,8,83,cardW-16,16)
+	end
+	local ew=tall and 354 or 552
+	place(extras,(w-ew)/2,(h-328)/2,ew,328)
+	local content=ew-36
+	local half=(content-10)/2
+	place(back,18,16,106,38)
+	place(section,136,16,ew-154,38)
+	place(sys,18,72,content,238)
+	place(gfx,18,72,content,238)
+	place(toggle,0,0,content,44)
+	place(stats,0,50,content,22)
+	place(profileLabel,0,82,content,18)
+	for i,v in ipairs(options) do place(v.button,(i-1)*(content+10)/3,108,(content-20)/3,42) end
+	place(glass.control,0,162,content,42)
+	place(hint,0,208,content,32)
+	hint.TextSize=12
+	place(static,0,0,half,42)
+	place(timer,half+10,0,half,42)
+	place(photo,0,52,content,42)
+	place(log,4,108,content-8,76)
+	place(resetDock,0,196,half,42)
+	place(close,half+10,196,half,42)
+	place(footer,16,h-52,w-32,40)
+	place(message,14,0,w-(saveSet.Visible and 234 or 146),40)
+	place(saveSet,w-216,0,88,40)
+	place(undo,w-120,0,88,40)
+	if shop.fitStudio then shop.fitStudio(w,h) end
+	shop.panelWidth=w
+	if updateLine then updateLine() end
+	if draw then draw() end
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 fit()
 local closing,finished=false,false
 local detail="Chỉ hiển thị trên máy bạn. Giá có sẵn là giá tham khảo. Không phát sinh giao dịch."
 local function status(s,err)
-    message.Text=s
-    dot.BackgroundColor3=err and red or mint
-    message.TextColor3=err and red or muted
+	message.Text=s
+	dot.BackgroundColor3=err and red or mint
+	message.TextColor3=err and red or muted
 end
 local function issue(step,err)
-    detail="["..step.."] "..tostring(err)
-    log.Text=detail
-    warn("Bhub "..detail)
-    status(step.." · Xem lỗi ở Khác",true)
+	detail="["..step.."] "..tostring(err)
+	log.Text=detail
+	warn("Bhub "..detail)
+	if detail:find("Roblox chưa tải đúng",1,true) or detail:find("Gói thiếu dữ liệu",1,true) then
+		status("Thiếu phần thân · Giữ mẫu trước",true)
+	else status(step.." · Xem lỗi ở Khác",true) end
 end
 log.Text=detail
 local featured={
-    {id=192,outfit=131929437,title="Korblox Deathspeaker",price=17000},
-    {id=345,outfit=320978073,title="Wanted Desperado",price=800},
-    {id=202,outfit=131929449,title="Walking Fred",price=600},
-    {id=294,outfit=131929558,title="Mummy",price=175},
-    {id=311,outfit=131929576,title="Robloxian 2.0",price=175},
-    {id=301,outfit=131929566,title="The Katana Kid",price=600},
-    {id=302,outfit=131929567,title="Thane of the Fen",price=700},
-    {id=303,outfit=131929568,title="Magnabot",price=350},
-    {id=304,outfit=131929569,title="CoolKid McAwesome",price=175},
-    {id=305,outfit=131929570,title="Spaceman",price=300},
-    {id=306,outfit=131929571,title="Pirate Swashbuckler",price=400},
-    {id=307,outfit=131929572,title="Tentacled Alien",price=175},
-    {id=308,outfit=131929573,title="Action Figure",price=175},
-    {id=309,outfit=131929574,title="Bear Suit",price=175},
-    {id=310,outfit=131929575,title="Mr. Roboto",price=500},
-    {id=316,outfit=146986147,title="Typhinius the Gatekeeper",price=1000},
-    {id=346,outfit=320983117,title="Barb the Barbarian",price=800},
-    {id=347,outfit=320988137,title="Knight of Splintered Skies Ascendant",price=1200},
-    {id=348,outfit=320993170,title="Warhound Class B-1",price=800},
-    {id=349,outfit=320998366,title="Police Officer Nash",price=500},
-    {id=350,outfit=321004138,title="Dark Age Apprentice",price=600},
-    {id=351,outfit=321009988,title="Dr. Lauren, Artifact Excavator",price=500},
-    {id=352,outfit=321311535,title="Bionic Ninja",price=550},
-    {id=353,outfit=321308434,title="Skelly",price=250},
-    {id=354,outfit=321306241,title="Knight of Chivalry",price=500},
-    {id=355,outfit=321300926,title="Elf Guardian of the Northern Border",price=500}
+	{id=192,outfit=131929437,title="Korblox Deathspeaker",price=17000},
+	{id=345,outfit=320978073,title="Wanted Desperado",price=800},
+	{id=202,outfit=131929449,title="Walking Fred",price=600},
+	{id=294,outfit=131929558,title="Mummy",price=175},
+	{id=311,outfit=131929576,title="Robloxian 2.0",price=175},
+	{id=301,outfit=131929566,title="The Katana Kid",price=600},
+	{id=302,outfit=131929567,title="Thane of the Fen",price=700},
+	{id=303,outfit=131929568,title="Magnabot",price=350},
+	{id=304,outfit=131929569,title="CoolKid McAwesome",price=175},
+	{id=305,outfit=131929570,title="Spaceman",price=300},
+	{id=306,outfit=131929571,title="Pirate Swashbuckler",price=400},
+	{id=307,outfit=131929572,title="Tentacled Alien",price=175},
+	{id=308,outfit=131929573,title="Action Figure",price=175},
+	{id=309,outfit=131929574,title="Bear Suit",price=175},
+	{id=310,outfit=131929575,title="Mr. Roboto",price=500},
+	{id=316,outfit=146986147,title="Typhinius the Gatekeeper",price=1000},
+	{id=346,outfit=320983117,title="Barb the Barbarian",price=800},
+	{id=347,outfit=320988137,title="Knight of Splintered Skies Ascendant",price=1200},
+	{id=348,outfit=320993170,title="Warhound Class B-1",price=800},
+	{id=349,outfit=320998366,title="Police Officer Nash",price=500},
+	{id=350,outfit=321004138,title="Dark Age Apprentice",price=600},
+	{id=351,outfit=321009988,title="Dr. Lauren, Artifact Excavator",price=500},
+	{id=352,outfit=321311535,title="Bionic Ninja",price=550},
+	{id=353,outfit=321308434,title="Skelly",price=250},
+	{id=354,outfit=321306241,title="Knight of Chivalry",price=500},
+	{id=355,outfit=321300926,title="Elf Guardian of the Northern Border",price=500}
 }
 local request,wearID,loading=0,0,false
 local preview
@@ -609,654 +726,820 @@ local tab,category,shelf="catalog",1,1
 local pages,busy,failed,query=nil,false,false,""
 local results,seen={},{}
 local function thumbnail(e)
-    if e.art then return e.art end
-    if e.account then return "rbxthumb://type=Avatar&id="..e.account.."&w=150&h=150" end
-    if e.directOutfit then return "rbxthumb://type=Outfit&id="..e.outfit.."&w=150&h=150" end
-    if e.assetId then return "rbxthumb://type=Asset&id="..e.assetId.."&w=150&h=150" end
-    if e.bundleId then return "rbxthumb://type=BundleThumbnail&id="..e.bundleId.."&w=150&h=150" end
-    if e.userId then return "rbxthumb://type=Avatar&id="..e.userId.."&w=150&h=150" end
-    return "rbxthumb://type=BundleThumbnail&id="..e.id.."&w=150&h=150"
+	if e.art then return e.art end
+	if e.account then return "rbxthumb://type=Avatar&id="..e.account.."&w=150&h=150" end
+	if e.directOutfit then return "rbxthumb://type=Outfit&id="..e.outfit.."&w=150&h=150" end
+	if e.assetId then return "rbxthumb://type=Asset&id="..e.assetId.."&w=150&h=150" end
+	if e.bundleId then return "rbxthumb://type=BundleThumbnail&id="..e.bundleId.."&w=150&h=150" end
+	if e.userId then return "rbxthumb://type=Avatar&id="..e.userId.."&w=150&h=150" end
+	return "rbxthumb://type=BundleThumbnail&id="..e.id.."&w=150&h=150"
 end
 local function canLoad()
-    return tab=="catalog" and not shop.split and (failed or (pages and not pages.IsFinished))
+	return tab=="catalog" and not shop.split and (failed or (pages and not pages.IsFinished))
 end
 local function scrollY()
-    return math.max(0,grid.CanvasPosition.Y/scale.Scale)
+	return math.max(0,grid.CanvasPosition.Y/scale.Scale)
 end
 local drawing=false
 local lastRow=-1
 draw=function()
-    if drawing or not closet.Visible then return end
-    drawing=true
-    local rows=math.ceil(#visible/columns)
-    local first=math.max(0,math.floor(scrollY()/rowH)-1)
-    lastRow=first
-    local pos=first*columns
-    local budget=columns*(math.ceil(gridH/rowH)+3)
-    for i,c in ipairs(cards) do
-        local idx=i+pos
-        local e=i<=budget and visible[idx] or nil
-        c.button.Visible=e~=nil
-        if not e and c.id then c.pic.Image="" c.id=nil end
-        c.entry=e
-        if e then
-            place(c.button,2+((idx-1)%columns)*(cardW+8),2+math.floor((idx-1)/columns)*rowH,cardW,rowH-8)
-            c.edge.Enabled=selected.id==e.id
-            if c.id~=e.id then
-                c.id=e.id
-                c.pic.Image=thumbnail(e)
-            end
-            c.title.Text=e.title
-            c.title.TextColor3=selected.id==e.id and lilac or ink
-            c.cost.Text=shop.active(e,preview) and "Đang mặc" or shop.label(e)
-            c.star.Text=pinned[e.id] and "★" or ""
-        end
-    end
-    local load=canLoad() or (busy and tab=="catalog" and not shop.split)
-    more.Visible=load and (#visible>0 or not busy) or false
-    more.Text=busy and "Đang tải…" or (failed and "Thử lại" or "Xem thêm")
-    place(more,2,rows==0 and 140 or rows*rowH+3,columns*(cardW+8)-8,38)
-    grid.CanvasSize=UDim2.fromOffset(0,rows*rowH+(more.Visible and 48 or 0))
-    empty.Visible=#visible==0
-    drawing=false
+	if drawing or not closet.Visible then return end
+	drawing=true
+	local rows=math.ceil(#visible/columns)
+	local first=math.max(0,math.floor(scrollY()/rowH)-1)
+	lastRow=first
+	local pos=first*columns
+	local budget=columns*(math.ceil(gridH/rowH)+3)
+	for i,c in ipairs(cards) do
+		local idx=i+pos
+		local e=i<=budget and visible[idx] or nil
+		c.button.Visible=e~=nil
+		if not e and c.id then c.pic.Image="" c.id=nil end
+		c.entry=e
+		if e then
+			place(c.button,2+((idx-1)%columns)*(cardW+8),2+math.floor((idx-1)/columns)*rowH,cardW,rowH-8)
+			c.edge.Enabled=selected.id==e.id
+			c.button.BackgroundTransparency=selected.id==e.id and .01 or .3
+			if c.id~=e.id then
+				c.id=e.id
+				c.pic.Image=thumbnail(e)
+			end
+			c.title.Text=e.title
+			c.title.TextColor3=ink
+			c.cost.Text=shop.active(e,preview) and "Đang mặc" or shop.label(e)
+			c.star.Visible=pinned[e.id]~=nil
+		end
+	end
+	local load=canLoad() or (busy and tab=="catalog" and not shop.split)
+	more.Visible=load and (#visible>0 or not busy) or false
+	more.Text=busy and "Đang tải…" or (failed and "Thử lại" or "Xem thêm")
+	place(more,2,rows==0 and 140 or rows*rowH+3,columns*(cardW+8)-8,38)
+	grid.CanvasSize=UDim2.fromOffset(0,rows*rowH+(more.Visible and 48 or 0))
+	empty.Visible=#visible==0
+	drawing=false
 end
 local function refresh()
-    glass.source.Text=tab=="catalog" and (shop.localResults and "DỰ PHÒNG" or "ROBLOX")
-        or (tab=="server" and "MÁY CHỦ" or "BHUB  10")
-    shop.splitButton.Visible=tab=="catalog" and (shop.split~=nil or type(selected.id)=="number" or selected.bundleId~=nil or selected.assetId~=nil)
-    shop.splitButton.Text=shop.split and "Trở lại" or (selected.assetId and "Tương tự" or "Tách bộ")
-    local noMatch=(tab=="server" or tab=="catalog") and #visible==0
-    hero.Visible=not noMatch
-    title.Text=selected.title
-    local thumb=thumbnail(selected)
-    thumb=thumb:gsub("&w=150&h=150","&w=420&h=420")
-    heroImg.Image=thumb
-    price.Text=shop.label(selected)..(type(selected.id)=="number" and ("   /   #"..selected.id) or "")
-    favorite.Text=pinned[selected.id] and "★" or "☆"
-    favorite.TextColor3=pinned[selected.id] and mint or ink
-    local on=shop.active(selected,preview)
-    shop.inspect.Visible=preview~=nil and not loading
-    saveSet.Visible=preview~=nil and not loading and wardrobe.Visible
-    message.Size=UDim2.fromOffset(shop.panelWidth-(saveSet.Visible and 230 or 140),36)
-    caption.Text=on and "ĐANG MẶC" or (selected.kind and shop.types[selected.kind][2] or (selected.userId and "NGƯỜI CHƠI" or "ĐANG CHỌN"))
-    wearButton.Text=loading and "Đang tải…" or (on and "Tháo" or (selected.userId and "Sao chép" or (selected.kind=="EmoteAnimation" and "Phát thử" or "Mặc ngay")))
-    wearButton.BackgroundColor3=loading and tile or (on and slate or accent)
-    draw()
+	glass.source.Text=tab=="catalog" and (shop.localResults and "DỰ PHÒNG" or "ROBLOX")
+		or (tab=="server" and "MÁY CHỦ" or "BHUB  11")
+	shop.splitButton.Visible=tab=="catalog" and (shop.split~=nil or type(selected.id)=="number" or selected.bundleId~=nil or selected.assetId~=nil)
+	shop.splitButton.Text=shop.split and "Trở lại" or (selected.assetId and "Tương tự" or "Tách bộ")
+	local noMatch=(tab=="server" or tab=="catalog") and #visible==0
+	hero.Visible=not noMatch
+	title.Text=selected.title
+	local thumb=thumbnail(selected)
+	thumb=thumb:gsub("&w=150&h=150","&w=420&h=420")
+	heroImg.Image=thumb
+	price.Text=shop.label(selected)
+	favorite.BackgroundColor3=pinned[selected.id] and rgb(206,205,203) or slate
+	favorite.BackgroundTransparency=pinned[selected.id] and 0 or .19
+	local on=shop.active(selected,preview)
+	shop.inspect.Visible=preview~=nil and not loading
+	shop.heroLayout()
+	saveSet.Visible=preview~=nil and not loading and wardrobe.Visible
+	message.Size=UDim2.fromOffset(shop.panelWidth-(saveSet.Visible and 234 or 146),40)
+	caption.Text=on and "Đang mặc" or (selected.kind and shop.types[selected.kind][2] or
+		((selected.userId or selected.account) and "Người chơi" or "Bộ trang phục"))
+	wearButton.Text=loading and "Đang tải…" or (on and "Tháo" or (selected.userId and "Sao chép" or (selected.kind=="Shape" and "Đổi dáng" or selected.kind=="EmoteAnimation" and "Phát thử" or "Mặc ngay")))
+	wearButton.TextColor3=(loading or on) and ink or slate
+	wearButton.BackgroundColor3=loading and tile or (on and slate or accent)
+	draw()
 end
 local function render(entries,reset)
-    visible=entries
-    if reset then grid.CanvasPosition=Vector2.new(0,0) end
-    refresh()
+	visible=entries
+	if reset then grid.CanvasPosition=Vector2.new(0,0) end
+	refresh()
 end
 local function selectEntry(e)
-    if not e or closing then return end
-    selected=e
-    refresh()
-    status(e.title.." · "..shop.label(e))
+	if not e or closing then return end
+	selected=e
+	refresh()
+	status(e.title.." · "..shop.label(e))
 end
 for _,c in ipairs(cards) do
-    local slot=c
-    local pressed
-    slot.button.InputBegan:Connect(function(event)
-        if event.UserInputType==touch or event.UserInputType==mouse then pressed=slot.entry end
-    end)
-    slot.button.Activated:Connect(function()
-        if not pressed or pressed==slot.entry then selectEntry(slot.entry) end
-        pressed=nil
-    end)
+	local slot=c
+	local pressed
+	slot.button.InputBegan:Connect(function(event)
+		if event.UserInputType==touch or event.UserInputType==mouse then pressed=slot.entry end
+	end)
+	slot.button.Activated:Connect(function()
+		if not pressed or pressed==slot.entry then selectEntry(slot.entry) end
+		pressed=nil
+	end)
 end
 shuffle.Activated:Connect(function()
-    if #visible==0 then status("Chưa có mẫu để chọn.") return end
-    local list=visible
-    local i=math.random(#list)
-    if list[i].id==selected.id and #list>1 then i=i%#list+1 end
-    selectEntry(list[i])
+	if #visible==0 then status("Chưa có mẫu để chọn.") return end
+	local list=visible
+	local i=math.random(#list)
+	if list[i].id==selected.id and #list>1 then i=i%#list+1 end
+	selectEntry(list[i])
 end)
 -- Use the animation objects supplied with the generated rig. Catalog asset IDs
 -- can refer to packages rather than clips. Never target the player's Animator.
 function shop.motionFields(p,desc)
-    p.fields={}
-    p.mood=desc.MoodAnimation and desc.MoodAnimation>0
-    for _,s in ipairs(shop.states) do
-        local id=desc[s[1].."Animation"]
-        if id and id>0 then p.fields[s[1]]=id end
-    end
-    for _,e in ipairs(p.items) do
-        if e.kind=="EmoteAnimation" then p.emote=e.assetId end
-        if e.kind=="Animations" or e.kind:match("Animation$") then p.motion=true end
-    end
-    if not p.original and next(p.fields) then p.motion=true end
+	p.fields={}
+	p.mood=desc.MoodAnimation and desc.MoodAnimation>0
+	for _,s in ipairs(shop.states) do
+		local id=desc[s[1].."Animation"]
+		if id and id>0 then p.fields[s[1]]=id end
+	end
+	for _,e in ipairs(p.items) do
+		if e.kind=="EmoteAnimation" then p.emote=e.assetId end
+		if e.kind=="Animations" or e.kind:match("Animation$") then p.motion=true end
+	end
+	if not p.original and next(p.fields) then p.motion=true end
 end
 function shop.motionSetup(p,model,rig)
-    local clips={}
-    p.clips=clips
-    p.tracks={}
-    p.errors={}
-    p.actor=rig
-    p.animator=rig:FindFirstChildOfClass("Animator") or Instance.new("Animator",rig)
-    for _,obj in ipairs(model:GetDescendants()) do
-        if obj:IsA("Animation") and obj.AnimationId~="" then
-            local parentName=obj.Parent.Name:lower()
-            if p.mood and (parentName=="mood" or obj.Name:lower()=="moodanim") then
-                p.moodClip=obj.AnimationId
-            end
-            for _,s in ipairs(shop.states) do
-                local key=s[1]
-                if parentName==key:lower() or obj.Name:lower()==key:lower().."anim" then
-                    if not clips[key] or obj.Name=="Animation1" then clips[key]=obj.AnimationId end
-                end
-            end
-        end
-    end
+	local clips={}
+	p.clips=clips
+	p.tracks={}
+	p.errors={}
+	p.actor=rig
+	p.animator=rig:FindFirstChildOfClass("Animator") or Instance.new("Animator",rig)
+	for _,obj in ipairs(model:GetDescendants()) do
+		if obj:IsA("Animation") and obj.AnimationId~="" then
+			local parentName=obj.Parent.Name:lower()
+			if p.mood and (parentName=="mood" or obj.Name:lower()=="moodanim") then
+				p.moodClip=obj.AnimationId
+			end
+			for _,s in ipairs(shop.states) do
+				local key=s[1]
+				if parentName==key:lower() or obj.Name:lower()==key:lower().."anim" then
+					if not clips[key] or obj.Name=="Animation1" then clips[key]=obj.AnimationId end
+				end
+			end
+		end
+	end
 end
 function shop.playMood(p)
-    if not p.moodClip then return end
-    -- Only use a resolved face clip supplied by the rig, never a catalog wrapper.
-    pcall(function()
-        local anim=Instance.new("Animation")
-        anim.AnimationId=p.moodClip
-        anim.Parent=p.model
-        local track=p.animator:LoadAnimation(anim)
-        p.tracks.Mood=track
-        track.Looped=true
-        track:Play(.15)
-    end)
+	if not p.moodClip then return end
+	-- Only use a resolved face clip supplied by the rig, never a catalog wrapper.
+	pcall(function()
+		local anim=Instance.new("Animation")
+		anim.AnimationId=p.moodClip
+		anim.Parent=p.model
+		local track=p.animator:LoadAnimation(anim)
+		p.tracks.Mood=track
+		track.Looped=true
+		track:Play(.15)
+	end)
 end
 function shop.stopTrack(track)
-    if track then pcall(function() track:Stop(.12) end) end
+	if track then pcall(function() track:Stop(.12) end) end
 end
 function shop.endMotion(p)
-    p.ended=true
-    for _,track in pairs(p.tracks or {}) do
-        shop.stopTrack(track)
-        pcall(function() track:Destroy() end)
-    end
+	p.ended=true
+	for _,track in pairs(p.tracks or {}) do
+		shop.stopTrack(track)
+		pcall(function() track:Destroy() end)
+	end
 end
 function shop.movement(p)
-    if forceStatic then return nil end
-    local h=p.humanoid
-    if not h then return "Idle" end
-    local state=h:GetState().Name
-    if state=="Jumping" then return "Jump" end
-    if state=="Freefall" then return "Fall" end
-    if state=="Climbing" then return "Climb" end
-    if state=="Swimming" then return "Swim" end
-    if state=="Seated" or state=="Dead" or state=="PlatformStanding" then return nil end
-    if h.MoveDirection.Magnitude>.05 then
-        local vel=p.root.AssemblyLinearVelocity
-        local speed=math.sqrt(vel.X*vel.X+vel.Z*vel.Z)
-        if speed>=10 and p.fields.Run then return "Run" end
-        if p.fields.Walk then return "Walk" end
-        return "Run"
-    end
-    if p.emote then return "Emote" end
-    return "Idle"
+	if forceStatic then return nil end
+	local h=p.humanoid
+	if not h then return "Idle" end
+	local state=h:GetState().Name
+	if state=="Jumping" then return "Jump" end
+	if state=="Freefall" then return "Fall" end
+	if state=="Climbing" then return "Climb" end
+	if state=="Swimming" then return "Swim" end
+	if state=="Seated" or state=="Dead" or state=="PlatformStanding" then return nil end
+	if h.MoveDirection.Magnitude>.05 then
+		local vel=p.root.AssemblyLinearVelocity
+		local speed=math.sqrt(vel.X*vel.X+vel.Z*vel.Z)
+		if speed>=10 and p.fields.Run then return "Run" end
+		if p.fields.Walk then return "Walk" end
+		return "Run"
+	end
+	if p.emote then return "Emote" end
+	return "Idle"
 end
 function shop.motionError(p,key)
-    if p.ended or p.errors[key] then return end
-    p.errors[key]=true
-    shop.stopTrack(p.tracks[key])
-    if p.current~=key then return end
-    if p.notice then p.notice("Roblox chưa phát được động tác này.")
-    else status("Chưa phát được "..key.." · Giữ dáng gốc",true) end
+	if p.ended or p.errors[key] then return end
+	p.errors[key]=true
+	shop.stopTrack(p.tracks[key])
+	if p.current~=key then return end
+	if p.notice then p.notice("Roblox chưa phát được động tác này.")
+	else status("Chưa phát được "..key.." · Giữ dáng gốc",true) end
 end
 function shop.playMotion(p,key,dt)
-    if not p.animator then return false end
-    if key~=p.current then
-        shop.stopTrack(p.tracks[p.current])
-        p.current=key
-        p.waiting=0
-        p.sequence=(p.sequence or 0)+1
-        if key and not p.errors[key] then
-            local seq=p.sequence
-            if key=="Emote" and not p.tracks[key] then
-                task.defer(function()
-                    if p.ended or seq~=p.sequence then return end
-                    local ok,track=pcall(function()
-                        if not p.actor:PlayEmoteAsync("BhubPreview") then return end
-                        for _,tr in ipairs(p.animator:GetPlayingAnimationTracks()) do
-                            local known=false
-                            for _,existing in pairs(p.tracks) do if tr==existing then known=true break end end
-                            if not known then return tr end
-                        end
-                    end)
-                    if p.ended or seq~=p.sequence or p.errors[key] then
-                        if ok then shop.stopTrack(track) end
-                        return
-                    end
-                    if not ok or not track then shop.motionError(p,key) return end
-                    p.tracks[key]=track
-                    track.Looped=true
-                end)
-            elseif p.tracks[key] or p.clips[key] or p.fields[key] then
-                local ok=pcall(function()
-                    local track=p.tracks[key]
-                    if not track then
-                        local anim=Instance.new("Animation")
-                        anim.AnimationId=p.clips[key] or ("rbxassetid://"..p.fields[key])
-                        anim.Parent=p.model
-                        track=p.animator:LoadAnimation(anim)
-                        p.tracks[key]=track
-                    end
-                    track.Looped=true
-                    track:Play(.12)
-                end)
-                if not ok then shop.motionError(p,key) end
-            else
-                return false
-            end
-        end
-    end
-    if not key or p.errors[key] then return false end
-    local track=p.tracks[key]
-    if track and track.Length>0 and track.IsPlaying then return true end
-    if track or key=="Emote" then
-        p.waiting=p.waiting+(dt or 0)
-        if p.waiting>5 then shop.motionError(p,key) end
-    end
-    return false
+	if not p.animator then return false end
+	if key~=p.current then
+		shop.stopTrack(p.tracks[p.current])
+		p.current=key
+		p.waiting=0
+		p.sequence=(p.sequence or 0)+1
+		if key and not p.errors[key] then
+			local seq=p.sequence
+			if key=="Emote" and not p.tracks[key] then
+				task.defer(function()
+					if p.ended or seq~=p.sequence then return end
+					local ok,track=pcall(function()
+						if not p.actor:PlayEmoteAsync("BhubPreview") then return end
+						for _,tr in ipairs(p.animator:GetPlayingAnimationTracks()) do
+							local known=false
+							for _,existing in pairs(p.tracks) do if tr==existing then known=true break end end
+							if not known then return tr end
+						end
+					end)
+					if p.ended or seq~=p.sequence or p.errors[key] then
+						if ok then shop.stopTrack(track) end
+						return
+					end
+					if not ok or not track then shop.motionError(p,key) return end
+					p.tracks[key]=track
+					track.Looped=true
+				end)
+			elseif p.tracks[key] or p.clips[key] or p.fields[key] then
+				local ok=pcall(function()
+					local track=p.tracks[key]
+					if not track then
+						local anim=Instance.new("Animation")
+						anim.AnimationId=p.clips[key] or ("rbxassetid://"..p.fields[key])
+						anim.Parent=p.model
+						track=p.animator:LoadAnimation(anim)
+						p.tracks[key]=track
+					end
+					track.Looped=true
+					track:Play(.12)
+				end)
+				if not ok then shop.motionError(p,key) end
+			else
+				return false
+			end
+		end
+	end
+	if not key or p.errors[key] then return false end
+	local track=p.tracks[key]
+	if track and track.Length>0 and track.IsPlaying then return true end
+	if track or key=="Emote" then
+		p.waiting=p.waiting+(dt or 0)
+		if p.waiting>5 then shop.motionError(p,key) end
+	end
+	return false
 end
 
 local function dispose(p)
-    if not p then return end
-    shop.endMotion(p)
-    if p.binding then run:UnbindFromRenderStep(p.binding) end
-    for _,c in ipairs(p.connections) do c:Disconnect() end
-    for part,old in pairs(p.hidden) do
-        pcall(function()
-            if part.LocalTransparencyModifier==1 then part.LocalTransparencyModifier=old end
-        end)
-    end
-    for _,v in ipairs(p.clothing or {}) do
-        pcall(function()
-            if v.obj.Parent==p.char and v.obj[v.key]==v.url then
-                if v.created then v.obj:Destroy() else v.obj[v.key]=v.old end
-            end
-        end)
-    end
-    if p.base then p.base:Destroy() end
-    if p.model then p.model:Destroy() end
-    if p.layer then p.layer:Destroy() end
-    if p.visuals then p.visuals:Destroy() end
+	if not p then return end
+	shop.endMotion(p)
+	if p.binding then run:UnbindFromRenderStep(p.binding) end
+	for _,c in ipairs(p.connections) do c:Disconnect() end
+	for part,old in pairs(p.hidden) do
+		pcall(function()
+			if part.LocalTransparencyModifier==1 then part.LocalTransparencyModifier=old end
+		end)
+	end
+	for _,v in ipairs(p.clothing or {}) do
+		pcall(function()
+			if v.obj.Parent==p.char and v.obj[v.key]==v.url then
+				if v.created then v.obj:Destroy() else v.obj[v.key]=v.old end
+			end
+		end)
+	end
+	if p.base then p.base:Destroy() end
+	if p.model then p.model:Destroy() end
+	if p.layer then p.layer:Destroy() end
+	if p.visuals then p.visuals:Destroy() end
 end
 local resumeLook
 local function clearPreview()
-    if shop.closeRoom then shop.closeRoom() end
-    resumeLook=nil
-    wearID=wearID+1
-    loading=false
-    dispose(preview)
-    preview=nil
-    if tab=="picks" and shelf==4 then shop.collection() else refresh() end
+	if shop.closeRoom then shop.closeRoom() end
+	resumeLook=nil
+	wearID=wearID+1
+	loading=false
+	dispose(preview)
+	preview=nil
+	if tab=="picks" and shelf==4 then shop.collection() else refresh() end
 end
-local function outfitFor(entry)
-    if entry.outfit then return entry.outfit end
-    local data=game:GetService("AssetService"):GetBundleDetailsAsync(entry.id)
-    for _,item in ipairs(data.Items) do
-        if (item.Type or item.type)=="UserOutfit" then return item.Id or item.id end
-    end
-    error("Bundle does not contain a wearable outfit")
+-- A bundle may list both the original outfit and a head-only conversion.
+-- Reconcile limb IDs before the result becomes a wearable base.
+shop.bodyKeys={"Torso","LeftArm","RightArm","LeftLeg","RightLeg"}
+shop.bodyScales={"HeightScale","WidthScale","DepthScale","BodyTypeScale","ProportionScale"}
+function shop.hasBody(d)
+	for _,key in ipairs(shop.bodyKeys) do
+		if (d[key] or 0)>0 then return true end
+	end
+	return false
 end
-
+function shop.readBody(entry)
+	local id=entry.bundleId or entry.id
+	local parts,candidates,seen={},{},{}
+	local function outfit(n)
+		n=tonumber(n)
+		if n and n>0 and not seen[n] then
+			seen[n]=true
+			candidates[#candidates+1]=n
+		end
+	end
+	local function member(kind,n)
+		if not n then return end
+		if kind=="UserOutfit" or kind==0 then outfit(n) return end
+		local key=shop.assetType(kind)
+		if key=="DynamicHead" then key="Head" end
+		if key=="TShirt" then key="GraphicTShirt" end
+		if key then parts[key]=tonumber(n) end
+	end
+	local function decode(list)
+		for _,v in ipairs(list or {}) do
+			local t=v.Type or v.type
+			member(t=="UserOutfit" and t or v.AssetType or v.assetType or v.AssetTypeId,v.Id or v.id)
+		end
+	end
+	outfit(entry.outfit)
+	decode(entry.bundled)
+	if not shop.hasBody(parts) and type(id)=="number" then
+		local line=shop.index:match("\nb[15]|"..id.."|%d+|%d+|%d+|([^|]+)|")
+			or shop.index:match("^b[15]|"..id.."|%d+|%d+|%d+|([^|]+)|")
+		if line then
+			for code,n in line:gmatch("(%d+):(%d+)") do member(tonumber(code),tonumber(n)) end
+		end
+	end
+	local function details()
+		local ok,data=pcall(function() return game:GetService("AssetService"):GetBundleDetailsAsync(id) end)
+		if ok and data then decode(data.Items) end
+	end
+	local queried=false
+	if #candidates==0 then details() queried=true end
+	local index=1
+	local function tryOutfits()
+		while index<=#candidates do
+			local n=candidates[index]
+			index=index+1
+			local ok,d=pcall(function() return Players:GetHumanoidDescriptionFromOutfitIdAsync(n) end)
+			if ok and d then
+				if shop.hasBody(d) or shop.hasBody(parts) then
+					for _,k in ipairs(shop.bodyKeys) do if parts[k] then d[k]=parts[k] end end
+					for _,k in ipairs({"Shirt","Pants","GraphicTShirt","Face","Head","MoodAnimation"}) do
+						if (d[k] or 0)==0 and parts[k] then d[k]=parts[k] end
+					end
+					entry.outfit=n
+					return d
+				end
+				d:Destroy()
+			end
+		end
+	end
+	local d=tryOutfits()
+	if d then return d end
+	if not queried then details() end
+	if not shop.hasBody(parts) then
+		local ok,info=pcall(function()
+			return game:GetService("AvatarEditorService"):GetItemDetailsAsync(id,Enum.AvatarItemType.Bundle)
+		end)
+		if ok and info then decode(info.BundledItems or info.Items) end
+	end
+	d=tryOutfits()
+	if d then return d end
+	assert(shop.hasBody(parts),"Gói thiếu dữ liệu thân người. Hãy thử lại.")
+	d=Instance.new("HumanoidDescription")
+	local accessories={}
+	if parts.GraphicTShirt then d.GraphicTShirt=parts.GraphicTShirt end
+	for k,n in pairs(parts) do
+		local spec=shop.types[k]
+		if spec and spec[3] then d[spec[3]]=n
+		elseif spec and spec[4] then
+			accessories[#accessories+1]={AssetId=n,AccessoryType=Enum.AccessoryType[spec[4]],IsLayered=spec[5]~=nil,Order=spec[5]}
+		end
+	end
+	if #accessories>0 then d:SetAccessories(accessories,true) end
+	return d
+end
+function shop.setShape(d,e)
+	if not e.shape then
+		local source=shop.readBody(e)
+		local shape={}
+		for _,k in ipairs(shop.bodyKeys) do shape[k]=source[k] or 0 end
+		for _,k in ipairs(shop.bodyScales) do shape[k]=source[k] end
+		source:Destroy()
+		e.shape=shape
+	end
+	for k,n in pairs(e.shape) do d[k]=n end
+end
+-- A correct description can arrive before its body meshes. Warm only the
+-- selected body, leaving the current look visible throughout the load.
+function shop.bodyReady(model,desc)
+	local ids,seen={},{}
+	for key,partName in pairs({Torso="UpperTorso",LeftArm="LeftUpperArm",RightArm="RightUpperArm",
+		LeftLeg="LeftUpperLeg",RightLeg="RightUpperLeg"}) do
+		if (desc[key] or 0)>0 then
+			local part=model:FindFirstChild(partName)
+			if not part then return false end
+			if part:IsA("MeshPart") then
+				local id=part.MeshId
+				if not id or id=="" then return false end
+				if not seen[id] then ids[#ids+1]=id seen[id]=true end
+			end
+		end
+	end
+	if #ids==0 then return true end
+	local failed=false
+	local ok=pcall(function()
+		game:GetService("ContentProvider"):PreloadAsync(ids,function(_,state)
+			if state==Enum.AssetFetchStatus.Failure or state==Enum.AssetFetchStatus.TimedOut then failed=true end
+		end)
+	end)
+	return not ok or not failed
+end
+function shop.buildRig(desc,stale)
+	local expected=shop.hasBody(desc)
+	for attempt=1,2 do
+		local model=Players:CreateHumanoidModelFromDescriptionAsync(desc,Enum.HumanoidRigType.R15)
+		if stale() then model:Destroy() return nil end
+		local valid=true
+		if expected then
+			local h=model:FindFirstChildOfClass("Humanoid")
+			local ok,actual=pcall(function() return h:GetAppliedDescription() end)
+			if ok and actual then
+				for _,key in ipairs(shop.bodyKeys) do
+					if (desc[key] or 0)>0 and actual[key]~=desc[key] then valid=false end
+				end
+				actual:Destroy()
+			end
+			for _,part in ipairs({"UpperTorso","LowerTorso","LeftUpperArm","RightUpperArm","LeftUpperLeg","RightUpperLeg"}) do
+				if not model:FindFirstChild(part) then valid=false end
+			end
+		end
+		if valid and expected then valid=shop.bodyReady(model,desc) end
+		if valid and not stale() then return model end
+		model:Destroy()
+		if stale() then return nil end
+	end
+	error("Roblox chưa tải đúng thân và tay chân. Đã giữ mẫu trước.")
+end
 -- A player entry uses a different key space from marketplace bundle IDs.
 local function serverEntry(other)
-    return {id="user:"..other.UserId,userId=other.UserId,title=other.DisplayName,username=other.Name}
+	return {id="user:"..other.UserId,userId=other.UserId,title=other.DisplayName,username=other.Name}
 end
 local function getLook(entry)
-    if entry.snapshot then return entry.snapshot:Clone() end
-    if entry.account then return Players:GetHumanoidDescriptionFromUserIdAsync(entry.account) end
-    if not entry.userId then
-        local bundleOutfit=outfitFor(entry)
-        return Players:GetHumanoidDescriptionFromOutfitIdAsync(bundleOutfit)
-    end
-    local other=Players:GetPlayerByUserId(entry.userId)
-    assert(other and other~=player,"Người chơi đã rời máy chủ.")
-    local character=other.Character
-    local humanoid=character and character:FindFirstChildOfClass("Humanoid")
-    assert(humanoid,"Nhân vật chưa tải xong. Hãy chọn lại sau khi hồi sinh.")
-    local description=humanoid:GetAppliedDescription()
-    assert(description,"Game không cung cấp ngoại hình hiện tại.")
-    return description
+	if entry.snapshot then return entry.snapshot:Clone() end
+	if entry.account then return Players:GetHumanoidDescriptionFromUserIdAsync(entry.account) end
+	if not entry.userId then
+		if entry.directOutfit then return Players:GetHumanoidDescriptionFromOutfitIdAsync(entry.outfit) end
+		return shop.readBody(entry)
+	end
+	local other=Players:GetPlayerByUserId(entry.userId)
+	assert(other and other~=player,"Người chơi đã rời máy chủ.")
+	local character=other.Character
+	local humanoid=character and character:FindFirstChildOfClass("Humanoid")
+	assert(humanoid,"Nhân vật chưa tải xong. Hãy chọn lại sau khi hồi sinh.")
+	local description=humanoid:GetAppliedDescription()
+	assert(description,"Game không cung cấp ngoại hình hiện tại.")
+	return description
 end
 -- Compose from an immutable base. Removing an item restores the underlying outfit.
 local classic={
-    Shirt={"Shirt","ShirtTemplate"}, Pants={"Pants","PantsTemplate"},
-    TShirt={"ShirtGraphic","Graphic"}
+	Shirt={"Shirt","ShirtTemplate"}, Pants={"Pants","PantsTemplate"},
+	TShirt={"ShirtGraphic","Graphic"}
 }
 local function shoeIds(entry)
-    if entry.pair then return entry.pair end
-    local pair={}
-    local function decode(items)
-        for _,v in ipairs(items or {}) do
-            local kind=shop.assetType(v.AssetType or v.assetType or v.AssetTypeId)
-            if kind=="LeftShoeAccessory" or kind=="70" then pair.LeftShoe=v.Id or v.id end
-            if kind=="RightShoeAccessory" or kind=="71" then pair.RightShoe=v.Id or v.id end
-        end
-    end
-    decode(entry.bundled)
-    if not (pair.LeftShoe and pair.RightShoe) then
-        decode(game:GetService("AssetService"):GetBundleDetailsAsync(entry.bundleId).Items)
-    end
-    assert(pair.LeftShoe and pair.RightShoe,"Không tìm thấy đủ hai chiếc giày.")
-    entry.pair=pair
-    return pair
+	if entry.pair then return entry.pair end
+	local pair={}
+	local function decode(items)
+		for _,v in ipairs(items or {}) do
+			local kind=shop.assetType(v.AssetType or v.assetType or v.AssetTypeId)
+			if kind=="LeftShoeAccessory" or kind=="70" then pair.LeftShoe=v.Id or v.id end
+			if kind=="RightShoeAccessory" or kind=="71" then pair.RightShoe=v.Id or v.id end
+		end
+	end
+	decode(entry.bundled)
+	if not (pair.LeftShoe and pair.RightShoe) then
+		decode(game:GetService("AssetService"):GetBundleDetailsAsync(entry.bundleId).Items)
+	end
+	assert(pair.LeftShoe and pair.RightShoe,"Không tìm thấy đủ hai chiếc giày.")
+	entry.pair=pair
+	return pair
 end
 -- Only import the requested fields. A head or a movement pack must never
 -- replace clothes, body proportions or the rest of the current outfit.
 function shop.bundleFields(entry)
-    if entry.fields then return entry.fields end
-    local fields={}
-    local facial={}
-    local head=entry.kind=="HeadPack"
-    local function read(items)
-        for _,item in ipairs(items or {}) do
-            local key=shop.assetType(item.AssetType or item.assetType or item.AssetTypeId)
-            local id=tonumber(item.Id or item.id)
-            if key=="DynamicHead" then key="Head" end
-            if key and id and id>0 then
-                if head then
-                    if key=="Head" or key=="MoodAnimation" then fields[key]=id end
-                    if key=="EyebrowAccessory" or key=="EyelashAccessory" then facial[key]=id end
-                else
-                    for _,s in ipairs(shop.states) do
-                        if key==s[1].."Animation" then fields[key]=id end
-                    end
-                end
-            end
-        end
-    end
-    read(entry.bundled)
-    if (head and not fields.Head) or not next(fields) then
-        local bundle=game:GetService("AssetService"):GetBundleDetailsAsync(entry.bundleId)
-        read(bundle.Items)
-        for _,item in ipairs(bundle.Items or {}) do
-            if item.Type=="UserOutfit" then
-                local d=Players:GetHumanoidDescriptionFromOutfitIdAsync(item.Id)
-                if head then
-                    if d.Head and d.Head>0 then fields.Head=d.Head fields.MoodAnimation=d.MoodAnimation end
-                else
-                    for _,s in ipairs(shop.states) do
-                        local key=s[1].."Animation"
-                        if d[key] and d[key]>0 then fields[key]=d[key] end
-                    end
-                end
-                d:Destroy()
-                break
-            end
-        end
-    end
-    assert(next(fields) and (not head or fields.Head),"Gói chưa có dữ liệu để mặc thử.")
-    entry.fields=fields
-    entry.facial=facial
-    return fields
+	if entry.fields then return entry.fields end
+	local fields={}
+	local facial={}
+	local head=entry.kind=="HeadPack"
+	local function read(items)
+		for _,item in ipairs(items or {}) do
+			local key=shop.assetType(item.AssetType or item.assetType or item.AssetTypeId)
+			local id=tonumber(item.Id or item.id)
+			if key=="DynamicHead" then key="Head" end
+			if key and id and id>0 then
+				if head then
+					if key=="Head" or key=="MoodAnimation" then fields[key]=id end
+					if key=="EyebrowAccessory" or key=="EyelashAccessory" then facial[key]=id end
+				else
+					for _,s in ipairs(shop.states) do
+						if key==s[1].."Animation" then fields[key]=id end
+					end
+				end
+			end
+		end
+	end
+	read(entry.bundled)
+	if (head and not fields.Head) or not next(fields) then
+		local bundle=game:GetService("AssetService"):GetBundleDetailsAsync(entry.bundleId)
+		read(bundle.Items)
+		for _,item in ipairs(bundle.Items or {}) do
+			if item.Type=="UserOutfit" then
+				local d=Players:GetHumanoidDescriptionFromOutfitIdAsync(item.Id)
+				if head then
+					if d.Head and d.Head>0 then fields.Head=d.Head fields.MoodAnimation=d.MoodAnimation end
+				else
+					for _,s in ipairs(shop.states) do
+						local key=s[1].."Animation"
+						if d[key] and d[key]>0 then fields[key]=d[key] end
+					end
+				end
+				d:Destroy()
+				break
+			end
+		end
+	end
+	assert(next(fields) and (not head or fields.Head),"Gói chưa có dữ liệu để mặc thử.")
+	entry.fields=fields
+	entry.facial=facial
+	return fields
 end
 function shop.applyMakeup(desc,entry)
-    local key=shop.types[entry.kind][1]
-    local kind=Enum.MakeupType[key]
-    for _,obj in ipairs(desc:GetChildren()) do
-        if obj:IsA("MakeupDescription") and obj.MakeupType==kind then obj:Destroy() end
-    end
-    local makeup=Instance.new("MakeupDescription")
-    makeup.AssetId=entry.assetId
-    makeup.MakeupType=kind
-    makeup.Order=({Face=1,Lip=2,Eye=3})[key]
-    makeup.Parent=desc
+	local key=shop.types[entry.kind][1]
+	local kind=Enum.MakeupType[key]
+	for _,obj in ipairs(desc:GetChildren()) do
+		if obj:IsA("MakeupDescription") and obj.MakeupType==kind then obj:Destroy() end
+	end
+	local makeup=Instance.new("MakeupDescription")
+	makeup.AssetId=entry.assetId
+	makeup.MakeupType=kind
+	makeup.Order=({Face=1,Lip=2,Eye=3})[key]
+	makeup.Parent=desc
 end
 
 local function assemble(desc,items)
-    for _,e in ipairs(items) do
-        if e.kind=="Animations" or e.kind=="HeadPack" then
-            if e.kind=="HeadPack" then desc.MoodAnimation=0 end
-            for k,v in pairs(shop.bundleFields(e)) do desc[k]=v end
-        end
-    end
-    local replace,add={},{}
-    local facial={}
-    for _,entry in ipairs(items) do
-        local t=shop.types[entry.kind]
-        if entry.kind=="Animations" or entry.kind=="HeadPack" then
-            if entry.kind=="HeadPack" then facial=entry.facial or {} end
-            -- Bundles go on first, so a specific walk overrides a pack in either order.
-        elseif entry.kind=="EmoteAnimation" then
-            desc:SetEmotes({BhubPreview={entry.assetId}})
-            desc:SetEquippedEmotes({"BhubPreview"})
-        elseif entry.kind:match("Makeup$") then
-            shop.applyMakeup(desc,entry)
-        elseif t[3] then
-            desc[t[3]]=entry.assetId
-        elseif entry.kind=="Shoes" then
-            for name,id in pairs(shoeIds(entry)) do
-                replace[name]=true
-                add[#add+1]={AssetId=id,AccessoryType=Enum.AccessoryType[name],IsLayered=true,Order=7}
-            end
-        else
-            for _,other in pairs(shop.types) do
-                if other[1]==t[1] and other[4] then replace[other[4]]=true end
-            end
-            local asset={AssetId=entry.assetId,AccessoryType=Enum.AccessoryType[t[4]],IsLayered=t[5]~=nil}
-            if t[5] then asset.Order=t[5] end
-            add[#add+1]=asset
-        end
-    end
-    for key,id in pairs(facial) do
-        local name=shop.types[key][4]
-        if not replace[name] then
-            replace[name]=true
-            add[#add+1]={AssetId=id,AccessoryType=Enum.AccessoryType[name],IsLayered=true,Order=8}
-        end
-    end
-    if #add>0 then
-        local keep={}
-        for _,a in ipairs(desc:GetAccessories(true)) do
-            local name=tostring(a.AccessoryType):match("([%w]+)$")
-            if not replace[name] then
-                local clean=table.clone(a)
-                if not clean.IsLayered then clean.Order=nil clean.Puffiness=nil end
-                keep[#keep+1]=clean
-            end
-        end
-        for _,a in ipairs(add) do keep[#keep+1]=a end
-        table.sort(keep,function(a,b)
-            if a.Order==b.Order then return a.AssetId<b.AssetId end
-            return (a.Order or 0)<(b.Order or 0)
-        end)
-        local n=0
-        for _,a in ipairs(keep) do
-            if a.IsLayered then n=n+1 a.Order=n end
-        end
-        desc:SetAccessories(keep,true)
-    end
-    return desc
+	for _,e in ipairs(items) do
+		if e.kind=="Shape" then shop.setShape(desc,e)
+		elseif e.kind=="Animations" or e.kind=="HeadPack" then
+			if e.kind=="HeadPack" then desc.MoodAnimation=0 end
+			for k,v in pairs(shop.bundleFields(e)) do desc[k]=v end
+		end
+	end
+	local replace,add={},{}
+	local facial={}
+	for _,entry in ipairs(items) do
+		local t=shop.types[entry.kind]
+		if entry.kind=="Animations" or entry.kind=="HeadPack" or entry.kind=="Shape" then
+			if entry.kind=="HeadPack" then facial=entry.facial or {} end
+			-- Bundles go on first, so a specific walk overrides a pack in either order.
+		elseif entry.kind=="EmoteAnimation" then
+			desc:SetEmotes({BhubPreview={entry.assetId}})
+			desc:SetEquippedEmotes({"BhubPreview"})
+		elseif entry.kind:match("Makeup$") then
+			shop.applyMakeup(desc,entry)
+		elseif t[3] then
+			desc[t[3]]=entry.assetId
+		elseif entry.kind=="Shoes" then
+			for name,id in pairs(shoeIds(entry)) do
+				replace[name]=true
+				add[#add+1]={AssetId=id,AccessoryType=Enum.AccessoryType[name],IsLayered=true,Order=7}
+			end
+		else
+			for _,other in pairs(shop.types) do
+				if other[1]==t[1] and other[4] then replace[other[4]]=true end
+			end
+			local asset={AssetId=entry.assetId,AccessoryType=Enum.AccessoryType[t[4]],IsLayered=t[5]~=nil}
+			if t[5] then asset.Order=t[5] end
+			add[#add+1]=asset
+		end
+	end
+	for key,id in pairs(facial) do
+		local name=shop.types[key][4]
+		if not replace[name] then
+			replace[name]=true
+			add[#add+1]={AssetId=id,AccessoryType=Enum.AccessoryType[name],IsLayered=true,Order=8}
+		end
+	end
+	if #add>0 then
+		local keep={}
+		for _,a in ipairs(desc:GetAccessories(true)) do
+			local name=tostring(a.AccessoryType):match("([%w]+)$")
+			if not replace[name] then
+				local clean=table.clone(a)
+				if not clean.IsLayered then clean.Order=nil clean.Puffiness=nil end
+				keep[#keep+1]=clean
+			end
+		end
+		for _,a in ipairs(add) do keep[#keep+1]=a end
+		table.sort(keep,function(a,b)
+			if a.Order==b.Order then return a.AssetId<b.AssetId end
+			return (a.Order or 0)<(b.Order or 0)
+		end)
+		local n=0
+		for _,a in ipairs(keep) do
+			if a.IsLayered then n=n+1 a.Order=n end
+		end
+		desc:SetAccessories(keep,true)
+	end
+	return desc
 end
 local function buildLook(p,entry)
-    local items={}
-    if entry.saved then
-        p.base=entry.base:Clone()
-        p.original=entry.original
-        p.source=entry.source
-        items=table.clone(entry.items)
-    elseif entry.kind then
-        if preview then
-            p.base=preview.base:Clone()
-            p.original=preview.original
-            p.source=preview.source
-        else
-            local hum=assert(p.char:FindFirstChildOfClass("Humanoid"),"Chờ nhân vật tải xong.")
-            p.base=hum:GetAppliedDescription()
-            p.original=true
-        end
-        local remove=false
-        local slot=shop.types[entry.kind][1]
-        for _,old in ipairs(preview and preview.items or {}) do
-            if old.id==entry.id then remove=true
-            elseif shop.types[old.kind][1]~=slot
-                and not (slot=="shoes" and (old.kind=="LeftShoeAccessory" or old.kind=="RightShoeAccessory"))
-                and not (old.kind=="Shoes" and (slot=="leftshoe" or slot=="rightshoe")) then
-                items[#items+1]=old
-            end
-        end
-        if not remove then items[#items+1]=entry end
-        if remove and #items==0 and p.original then return nil end
-        if remove then p.entry=items[#items] or p.source end
-    else
-        p.base=getLook(entry)
-        p.source=entry
-    end
-    p.items=items
-    p.native=p.original and #items>0
-    p.rigid={}
-    for _,v in ipairs(items) do
-        local t=shop.types[v.kind]
-        if t[4] and not t[5] and t[4]~="Eyebrow" and t[4]~="Eyelash" then
-            p.rigid[t[4]]=true
-        elseif not classic[v.kind] then
-            p.native=false
-        end
-    end
-    p.working=p.base:Clone()
-    local desc=assemble(p.working,items)
-    shop.motionFields(p,desc)
-    return desc
+	local items={}
+	if entry.saved then
+		p.base=entry.base:Clone()
+		p.original=entry.original
+		p.fromAccount=entry.fromAccount
+		p.source=entry.source
+		items=table.clone(entry.items)
+	elseif entry.kind then
+		if preview then
+			p.base=preview.base:Clone()
+			p.original=preview.original
+			p.fromAccount=preview.fromAccount
+			p.source=preview.source
+		else
+			local hum=assert(p.char:FindFirstChildOfClass("Humanoid"),"Chờ nhân vật tải xong.")
+			p.base=hum:GetAppliedDescription()
+			p.original=true
+			-- Some experiences publish an empty description even when the account has an outfit.
+			if not shop.hasBody(p.base) and p.base.Shirt==0 and p.base.Pants==0
+				and p.base.GraphicTShirt==0 and #p.base:GetAccessories(true)==0 then
+				local ok,profile=pcall(function() return Players:GetHumanoidDescriptionFromUserIdAsync(player.UserId) end)
+				if ok and profile then
+					if shop.hasBody(profile) then
+						p.base:Destroy()
+						p.base=profile
+						p.fromAccount=true
+					else profile:Destroy() end
+				end
+			end
+		end
+		local remove=false
+		local slot=shop.types[entry.kind][1]
+		for _,old in ipairs(preview and preview.items or {}) do
+			if old.id==entry.id then remove=true
+			elseif shop.types[old.kind][1]~=slot
+				and not (slot=="shape" and table.find(shop.bodyKeys,old.kind))
+				and not (slot=="shoes" and (old.kind=="LeftShoeAccessory" or old.kind=="RightShoeAccessory"))
+				and not (old.kind=="Shoes" and (slot=="leftshoe" or slot=="rightshoe")) then
+				items[#items+1]=old
+			end
+		end
+		if not remove then items[#items+1]=entry end
+		if remove and #items==0 and p.original then return nil end
+		if remove then p.entry=items[#items] or p.source end
+	else
+		p.base=getLook(entry)
+		p.source=entry
+	end
+	p.items=items
+	p.native=p.original and not p.fromAccount and #items>0
+	p.rigid={}
+	for _,v in ipairs(items) do
+		local t=shop.types[v.kind]
+		if t[4] and not t[5] and t[4]~="Eyebrow" and t[4]~="Eyelash" then
+			p.rigid[t[4]]=true
+		elseif not classic[v.kind] then
+			p.native=false
+		end
+	end
+	p.working=p.base:Clone()
+	local desc=assemble(p.working,items)
+	shop.motionFields(p,desc)
+	return desc
 end
 -- Classic clothing uses Roblox's own character renderer and lighting on the live avatar.
 -- Read the template from a temporary unparented model, then keep only the texture URLs.
 local function collectClassic(p)
-    p.templates={}
-    for _,e in ipairs(p.items) do
-        local t=classic[e.kind]
-        if not t then continue end
-        local part=p.model:FindFirstChildOfClass(t[1])
-        if not part or not part[t[2]] or part[t[2]]=="" then return false end
-        p.templates[#p.templates+1]={class=t[1],key=t[2],url=part[t[2]]}
-    end
-    return true
+	p.templates={}
+	for _,e in ipairs(p.items) do
+		local t=classic[e.kind]
+		if not t then continue end
+		local part=p.model:FindFirstChildOfClass(t[1])
+		if not part or not part[t[2]] or part[t[2]]=="" then return false end
+		p.templates[#p.templates+1]={class=t[1],key=t[2],url=part[t[2]]}
+	end
+	return true
 end
 -- A rigid cosmetic only needs one visual handle and two attachments. Keep
 -- the original body, lighting, shadows and depth testing. No live welds.
 function shop.rigidPlan(p)
-    if not next(p.rigid) then return true end
-    local list,found={},{}
-    for _,accessory in ipairs(p.model:GetChildren()) do
-        if not accessory:IsA("Accessory") then continue end
-        local key=tostring(accessory.AccessoryType):match("([%w]+)$")
-        if not p.rigid[key] then continue end
-        if found[key] then return false end
-        local handle=accessory:FindFirstChild("Handle")
-        if not handle or not handle:IsA("BasePart") or handle:FindFirstChildOfClass("WrapLayer") then return false end
-        local socket=handle:FindFirstChildOfClass("Attachment")
-        if not socket then return false end
-        local target
-        for _,body in ipairs(p.char:GetChildren()) do
-            if body:IsA("BasePart") then
-                local obj=body:FindFirstChild(socket.Name)
-                if obj and obj:IsA("Attachment") then target=obj break end
-            end
-        end
-        if not target then return false end
-        list[#list+1]={source=handle,target=target,inverse=socket.CFrame:Inverse()}
-        found[key]=true
-    end
-    for key in pairs(p.rigid) do if not found[key] then return false end end
-    p.handles=list
-    return true
+	if not next(p.rigid) then return true end
+	local list,found={},{}
+	for _,accessory in ipairs(p.model:GetChildren()) do
+		if not accessory:IsA("Accessory") then continue end
+		local key=tostring(accessory.AccessoryType):match("([%w]+)$")
+		if not p.rigid[key] then continue end
+		if found[key] then return false end
+		local handle=accessory:FindFirstChild("Handle")
+		if not handle or not handle:IsA("BasePart") or handle:FindFirstChildOfClass("WrapLayer") then return false end
+		local socket=handle:FindFirstChildOfClass("Attachment")
+		if not socket then return false end
+		local target
+		for _,body in ipairs(p.char:GetChildren()) do
+			if body:IsA("BasePart") then
+				local obj=body:FindFirstChild(socket.Name)
+				if obj and obj:IsA("Attachment") then target=obj break end
+			end
+		end
+		if not target then return false end
+		list[#list+1]={source=handle,target=target,inverse=socket.CFrame:Inverse()}
+		found[key]=true
+	end
+	for key in pairs(p.rigid) do if not found[key] then return false end end
+	p.handles=list
+	return true
 end
 function shop.copyHandles(p)
-    p.visuals=Instance.new("Folder")
-    p.visuals.Name="BhubAccessories"
-    for _,item in ipairs(p.handles) do
-        local part=item.source:Clone()
-        item.source=nil
-        for _,v in ipairs(part:GetDescendants()) do
-            if not (v:IsA("DataModelMesh") or v:IsA("Decal") or v:IsA("SurfaceAppearance")) then
-                v:Destroy()
-            end
-        end
-        part.Anchored=true
-        part.CanCollide=false
-        part.CanQuery=false
-        part.CanTouch=false
-        part.Massless=true
-        part.CastShadow=true
-        part.LocalTransparencyModifier=0
-        part.Parent=p.visuals
-        item.part=part
-    end
+	p.visuals=Instance.new("Folder")
+	p.visuals.Name="BhubAccessories"
+	for _,item in ipairs(p.handles) do
+		local part=item.source:Clone()
+		item.source=nil
+		for _,v in ipairs(part:GetDescendants()) do
+			if not (v:IsA("DataModelMesh") or v:IsA("Decal") or v:IsA("SurfaceAppearance")) then
+				v:Destroy()
+			end
+		end
+		part.Anchored=true
+		part.CanCollide=false
+		part.CanQuery=false
+		part.CanTouch=false
+		part.Massless=true
+		part.CastShadow=true
+		part.LocalTransparencyModifier=0
+		part.Parent=p.visuals
+		item.part=part
+	end
 end
 function shop.bindRigid(p)
-    local char=p.char
-    local head=assert(char:FindFirstChild("Head"),"Nhân vật chưa có đầu.")
-    local function mask(part)
-        if not part:IsA("BasePart") or p.hidden[part]~=nil then return end
-        local a=part:FindFirstAncestorOfClass("Accessory")
-        if a and p.rigid[tostring(a.AccessoryType):match("([%w]+)$")] then
-            p.hidden[part]=part.LocalTransparencyModifier
-        end
-    end
-    for _,v in ipairs(char:GetDescendants()) do mask(v) end
-    p.connections[#p.connections+1]=char.DescendantAdded:Connect(mask)
-    local function frame()
-        local camera=workspace.CurrentCamera
-        local visible=not shop.inspecting and camera and (head.Position-camera:GetRenderCFrame().Position).Magnitude>math.clamp(head.Size.Y*.8,.15,1.5)
-        for _,item in ipairs(p.handles) do
-            if not item.target:IsDescendantOf(char) then error("Điểm gắn đã thay đổi.") end
-            item.part.CFrame=item.target.WorldCFrame*item.inverse
-        end
-        local owner=visible and camera or nil
-        if p.visuals.Parent~=owner then p.visuals.Parent=owner end
-        for part,old in pairs(p.hidden) do
-            if not part:IsDescendantOf(char) then
-                if part.LocalTransparencyModifier==1 then part.LocalTransparencyModifier=old end
-                p.hidden[part]=nil
-            elseif visible then
-                if part.LocalTransparencyModifier~=1 then part.LocalTransparencyModifier=1 end
-            elseif part.LocalTransparencyModifier==1 then
-                part.LocalTransparencyModifier=old
-            end
-        end
-    end
-    frame()
-    p.binding="Bhub_Rigid_"..player.UserId.."_"..wearID
-    run:BindToRenderStep(p.binding,Enum.RenderPriority.Last.Value-1,function()
-        if preview~=p then return end
-        local ok,err=pcall(frame)
-        if not ok then clearPreview() issue("Gắn phụ kiện",err) end
-    end)
+	local char=p.char
+	local head=assert(char:FindFirstChild("Head"),"Nhân vật chưa có đầu.")
+	local function mask(part)
+		if not part:IsA("BasePart") or p.hidden[part]~=nil then return end
+		local a=part:FindFirstAncestorOfClass("Accessory")
+		if a and p.rigid[tostring(a.AccessoryType):match("([%w]+)$")] then
+			p.hidden[part]=part.LocalTransparencyModifier
+		end
+	end
+	for _,v in ipairs(char:GetDescendants()) do mask(v) end
+	p.connections[#p.connections+1]=char.DescendantAdded:Connect(mask)
+	local function frame()
+		local camera=workspace.CurrentCamera
+		local visible=not shop.inspecting and camera and (head.Position-camera:GetRenderCFrame().Position).Magnitude>math.clamp(head.Size.Y*.8,.15,1.5)
+		for _,item in ipairs(p.handles) do
+			if not item.target:IsDescendantOf(char) then error("Điểm gắn đã thay đổi.") end
+			item.part.CFrame=item.target.WorldCFrame*item.inverse
+		end
+		local owner=visible and camera or nil
+		if p.visuals.Parent~=owner then p.visuals.Parent=owner end
+		for part,old in pairs(p.hidden) do
+			if not part:IsDescendantOf(char) then
+				if part.LocalTransparencyModifier==1 then part.LocalTransparencyModifier=old end
+				p.hidden[part]=nil
+			elseif visible then
+				if part.LocalTransparencyModifier~=1 then part.LocalTransparencyModifier=1 end
+			elseif part.LocalTransparencyModifier==1 then
+				part.LocalTransparencyModifier=old
+			end
+		end
+	end
+	frame()
+	p.binding="Bhub_Rigid_"..player.UserId.."_"..wearID
+	run:BindToRenderStep(p.binding,Enum.RenderPriority.Last.Value-1,function()
+		if preview~=p then return end
+		local ok,err=pcall(frame)
+		if not ok then clearPreview() issue("Gắn phụ kiện",err) end
+	end)
 end
 
 local function dressClassic(p)
-    p.clothing={}
-    for _,v in ipairs(p.templates) do
-        local obj=p.char:FindFirstChildOfClass(v.class)
-        local created=not obj
-        if not obj then obj=Instance.new(v.class) end
-        p.clothing[#p.clothing+1]={obj=obj,key=v.key,old=obj[v.key],url=v.url,created=created}
-        obj[v.key]=v.url
-        if created then obj.Parent=p.char end
-    end
-    if p.handles then shop.bindRigid(p) end
-    p.rig=p.handles and "3D" or "Classic"
+	p.clothing={}
+	for _,v in ipairs(p.templates) do
+		local obj=p.char:FindFirstChildOfClass(v.class)
+		local created=not obj
+		if not obj then obj=Instance.new(v.class) end
+		p.clothing[#p.clothing+1]={obj=obj,key=v.key,old=obj[v.key],url=v.url,created=created}
+		obj[v.key]=v.url
+		if created then obj.Parent=p.char end
+	end
+	if p.handles then shop.bindRigid(p) end
+	p.rig=p.handles and "3D" or "Classic"
 end
 
 local function roster(reset,leaving)
-    if closing or tab~="server" then return end
-    local word=string.lower(input.Text:gsub("^@",""))
-    local list={}
-    for _,other in ipairs(Players:GetPlayers()) do
-        if other~=player and other~=leaving and (string.find(string.lower(other.Name),word,1,true)
-            or string.find(string.lower(other.DisplayName),word,1,true)) then
-            list[#list+1]=serverEntry(other)
-        end
-    end
-    table.sort(list,function(a,b) return a.username:lower()<b.username:lower() end)
-    empty.Text=word=="" and "Chưa có người chơi khác trong máy chủ." or "Không tìm thấy người chơi."
-    local keep=false
-    for _,entry in ipairs(list) do
-        if selected.id==entry.id then selected=entry keep=true break end
-    end
-    if #list>0 and not keep then selected=list[1] end
-    render(list,reset)
-    if #list>0 then status(#list.." người chơi  ·  Chọn người rồi bấm Sao chép.")
-    else status("Không có người chơi phù hợp.") end
+	if closing or tab~="server" then return end
+	local word=string.lower(input.Text:gsub("^@",""))
+	local list={}
+	for _,other in ipairs(Players:GetPlayers()) do
+		if other~=player and other~=leaving and (string.find(string.lower(other.Name),word,1,true)
+			or string.find(string.lower(other.DisplayName),word,1,true)) then
+			list[#list+1]=serverEntry(other)
+		end
+	end
+	table.sort(list,function(a,b) return a.username:lower()<b.username:lower() end)
+	empty.Text=word=="" and "Chưa có người chơi khác trong máy chủ." or "Không tìm thấy người chơi."
+	local keep=false
+	for _,entry in ipairs(list) do
+		if selected.id==entry.id then selected=entry keep=true break end
+	end
+	if #list>0 and not keep then selected=list[1] end
+	render(list,reset)
+	if #list>0 then status(#list.." người chơi  ·  Chọn người rồi bấm Sao chép.")
+	else status("Không có người chơi phù hợp.") end
 end
 local joined=Players.PlayerAdded:Connect(function() roster(false) end)
 local left=Players.PlayerRemoving:Connect(function(other) roster(false,other) end)
@@ -1264,948 +1547,959 @@ local left=Players.PlayerRemoving:Connect(function(other) roster(false,other) en
 -- Solve the preview skeleton from attachment positions and observed body rotations.
 -- No Motor6D, humanoid state or animation tracks are required on the local character.
 local skeleton={
-    {"LowerTorso","HumanoidRootPart","Root","Torso"},
-    {"UpperTorso","LowerTorso","Waist","Torso"},
-    {"Head","UpperTorso","Neck","Head"}
+	{"LowerTorso","HumanoidRootPart","Root","Torso"},
+	{"UpperTorso","LowerTorso","Waist","Torso"},
+	{"Head","UpperTorso","Neck","Head"}
 }
 for _,side in ipairs({"Left","Right"}) do
-    for _,joint in ipairs({
-        {"UpperArm","UpperTorso","Shoulder"," Arm"},{"LowerArm",side.."UpperArm","Elbow"," Arm"},
-        {"Hand",side.."LowerArm","Wrist"," Arm"},{"UpperLeg","LowerTorso","Hip"," Leg"},
-        {"LowerLeg",side.."UpperLeg","Knee"," Leg"},{"Foot",side.."LowerLeg","Ankle"," Leg"}
-    }) do
-        skeleton[#skeleton+1]={side..joint[1],joint[2],side..joint[3],side..joint[4]}
-    end
+	for _,joint in ipairs({
+		{"UpperArm","UpperTorso","Shoulder"," Arm"},{"LowerArm",side.."UpperArm","Elbow"," Arm"},
+		{"Hand",side.."LowerArm","Wrist"," Arm"},{"UpperLeg","LowerTorso","Hip"," Leg"},
+		{"LowerLeg",side.."UpperLeg","Knee"," Leg"},{"Foot",side.."LowerLeg","Ankle"," Leg"}
+	}) do
+		skeleton[#skeleton+1]={side..joint[1],joint[2],side..joint[3],side..joint[4]}
+	end
 end
 local function rootOf(m)
-    if not m then return nil end
-    for _,key in ipairs({"HumanoidRootPart","LowerTorso","Torso","UpperTorso"}) do
-        local part=m:FindFirstChild(key)
-        if part and part:IsA("BasePart") then return part end
-    end
-    return m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart",true)
+	if not m then return nil end
+	for _,key in ipairs({"HumanoidRootPart","LowerTorso","Torso","UpperTorso"}) do
+		local part=m:FindFirstChild(key)
+		if part and part:IsA("BasePart") then return part end
+	end
+	return m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart",true)
 end
 function shop.copySky(view)
-    local sky=lighting:FindFirstChildOfClass("Sky")
-    if sky then
-        pcall(function()
-            local copy=Instance.new("Sky")
-            for _,face in ipairs({"Bk","Dn","Ft","Lf","Rt","Up"}) do
-                copy["Skybox"..face]=sky["Skybox"..face]
-            end
-            copy.Parent=view
-        end)
-    end
+	local sky=lighting:FindFirstChildOfClass("Sky")
+	if sky then
+		pcall(function()
+			local copy=Instance.new("Sky")
+			for _,face in ipairs({"Bk","Dn","Ft","Lf","Rt","Up"}) do
+				copy["Skybox"..face]=sky["Skybox"..face]
+			end
+			copy.Parent=view
+		end)
+	end
 end
 -- Open a fitting room on demand. Only this temporary WorldModel is turned
 -- by dragging. The scene camera, the player's rig and its tracks are read-only.
 do
-    local room=rect(panel,"Studio3D",0,0,730,454,bg,20)
-    glass.panel(room,rgb(27,56,83),rgb(9,20,40),.035)
-    room.Active=true
-    room.Visible=false
-    room.ZIndex=10
-    local heading=text(room,"StudioTitle",18,12,215,38,"Phòng thử 3D",18)
-    local backToShop=btn(room,"StudioBack",0,0,92,38,"Quay lại",tile)
-    local box=rect(room,"Backdrop",0,0,100,100,ink,16)
-    glass.panel(box,rgb(63,100,127),rgb(20,36,62),.1)
-    local canvas=ui("ViewportFrame",box,{Name="StudioView",Size=UDim2.fromScale(1,1),
-        BackgroundTransparency=1,BorderSizePixel=0,Active=true,Ambient=rgb(155,158,171),
-        LightColor=rgb(255,245,234),LightDirection=Vector3.new(-.46,-.6,.8)})
-    shop.copySky(canvas)
-    local label=text(room,"StudioNote",15,0,240,28,"",13,lilac)
-    label.TextXAlignment=Enum.TextXAlignment.Center
-    local prev=btn(room,"PreviousPose",0,0,42,42,"‹")
-    local pose=btn(room,"StudioPose",0,0,130,42,"Đứng",accent)
-    local nextPose=btn(room,"NextPose",0,0,42,42,"›")
-    local zoom=btn(room,"StudioZoom",0,0,90,42,"Cận mặt")
-    local active,finger
-    local function camera()
-        local p=active
-        if not p or not p.center then return end
-        local size=canvas.AbsoluteSize
-        local aspect=math.max(.25,size.X/math.max(1,size.Y))
-        local center=p.center
-        local half=math.max(p.extent.Y*.5,math.sqrt(p.extent.X^2+p.extent.Z^2)*.5/aspect)
-        if p.close and p.head then
-            center=p.head.Position
-            half=math.max(p.head.Size.Y*1.25,p.head.Size.X/aspect)
-        end
-        local dist=half*1.12/math.tan(math.rad(p.camera.FieldOfView/2))
-        local angle=p.angle
-        local ray=Vector3.new(math.sin(angle)*math.cos(p.tilt),math.sin(p.tilt),-math.cos(angle)*math.cos(p.tilt))
-        p.camera.CFrame=CFrame.lookAt(center+ray*dist,center)
-    end
-    function shop.fitStudio(w,h)
-        room.Size=UDim2.fromOffset(w,h)
-        place(heading,18,10,w-135,38)
-        place(backToShop,w-108,10,92,38)
-        place(box,14,57,w-28,h-151)
-        place(label,15,h-92,w-30,28)
-        local width=math.min(444,w-28)
-        local x=(w-width)/2
-        place(prev,x,h-57,44,42)
-        place(pose,x+50,h-57,width-200,42)
-        place(nextPose,x+width-144,h-57,44,42)
-        place(zoom,x+width-94,h-57,94,42)
-        camera()
-    end
-    function shop.closeRoom()
-        shop.inspecting=false
-        room.Visible=false
-        local p=active
-        active=nil
-        finger=nil
-        if not p then return end
-        canvas.CurrentCamera=nil
-        if p.camera then p.camera:Destroy() end
-        dispose(p)
-        if p.world then p.world:Destroy() end
-    end
-    local function cycle(step)
-        local p=active
-        if not p or not p.choices then return end
-        p.index=(p.index-1+step)%#p.choices+1
-        local choice=p.choices[p.index]
-        pose.Text=choice[2]
-        p.key=choice[1]
-        p.displayed=nil
-        if p.errors[p.key] then
-            p.errors[p.key]=nil
-            if p.tracks[p.key] then p.tracks[p.key]:Destroy() p.tracks[p.key]=nil end
-            p.current=nil
-        end
-        label.Text=p.key=="Still" and "Kéo để xoay · Chạm tên dáng để đổi" or "Kéo để xoay · Đang tải chuyển động"
-    end
-    prev.Activated:Connect(function() cycle(-1) end)
-    nextPose.Activated:Connect(function() cycle(1) end)
-    pose.Activated:Connect(function() cycle(1) end)
-    zoom.Activated:Connect(function()
-        if not active then return end
-        active.close=not active.close
-        zoom.Text=active.close and "Toàn thân" or "Cận mặt"
-        camera()
-    end)
-    backToShop.Activated:Connect(shop.closeRoom)
-    canvas:GetPropertyChangedSignal("AbsoluteSize"):Connect(camera)
-    canvas.InputBegan:Connect(function(ev)
-        if not active or finger or (ev.UserInputType~=touch and ev.UserInputType~=mouse) then return end
-        finger={event=ev,x=ev.Position.X,y=ev.Position.Y,angle=active.angle,tilt=active.tilt}
-    end)
-    local function build(p,desc)
-        shop.motionFields(p,desc)
-        local model=Players:CreateHumanoidModelFromDescriptionAsync(desc,Enum.HumanoidRigType.R15)
-        if p~=active then model:Destroy() return end
-        p.model=model
-        local actor=assert(model:FindFirstChildOfClass("Humanoid"),"Mẫu thiếu Humanoid")
-        actor.EvaluateStateMachine=false
-        actor.AutoRotate=false
-        actor.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
-        shop.motionSetup(p,model,actor)
-        local root=assert(rootOf(model),"Mẫu thiếu thân")
-        for _,v in ipairs(model:GetDescendants()) do
-            if v:IsA("BaseScript") or v:IsA("BodyMover") then v:Destroy()
-            elseif v:IsA("BasePart") then
-                v.Anchored=v==root
-                v.CanCollide=false
-                v.CanTouch=false
-                v.CanQuery=false
-            end
-        end
-        p.world=ui("WorldModel",canvas,{Name="StudioWorld"})
-        model.Parent=p.world
-        model:PivotTo(CFrame.new())
-        shop.playMood(p)
-        local bounds,extent=model:GetBoundingBox()
-        p.center=bounds.Position
-        p.extent=extent
-        p.head=model:FindFirstChild("Head")
-        p.camera=ui("Camera",canvas,{Name="StudioCamera",FieldOfView=30})
-        canvas.CurrentCamera=p.camera
-        -- Standard Roblox R15 references for the fitting room only. Never
-        -- substitute a default for a requested pack or a denied paid clip.
-        if not next(p.fields) and not next(p.clips) then
-            local defaults={Idle=507766666,Walk=507777826,Run=507767714,Jump=507765000,
-                Fall=507767968,Swim=507784897,Climb=507765644}
-            for name,id in pairs(defaults) do p.clips[name]="rbxassetid://"..id end
-        end
-        p.choices={}
-        if p.emote then table.insert(p.choices,{"Emote","Emote"}) end
-        for _,s in ipairs(shop.states) do
-            if p.clips[s[1]] or p.fields[s[1]] then table.insert(p.choices,s) end
-        end
-        table.insert(p.choices,{"Still","Dáng tĩnh"})
-        p.index=1
-        cycle(0)
-        camera()
-        p.notice=function(msg) if p==active then label.Text=msg end end
-        local function listen(event,fn) table.insert(p.connections,event:Connect(fn)) end
-        listen(inputService.InputChanged,function(ev)
-            if not finger then return end
-            if ev~=finger.event and not (finger.event.UserInputType==mouse
-                and ev.UserInputType==Enum.UserInputType.MouseMovement) then return end
-            local speed=math.pi/math.max(90,canvas.AbsoluteSize.X*.6)
-            p.angle=finger.angle+(ev.Position.X-finger.x)*speed
-            p.tilt=math.clamp(finger.tilt+(ev.Position.Y-finger.y)*speed,-.72,.72)
-            camera()
-        end)
-        listen(inputService.InputEnded,function(ev)
-            if finger and (ev==finger.event or (ev.UserInputType==mouse and finger.event.UserInputType==mouse)) then finger=nil end
-        end)
-        listen(inputService.WindowFocusReleased,function() finger=nil end)
-        listen(run.PreRender,function(dt)
-            if active~=p then return end
-            local playing=shop.playMotion(p,p.key~="Still" and p.key or nil,dt)
-            if playing and p.displayed~=p.key then
-                label.Text="Kéo để xoay · Chạm tên dáng để đổi"
-            end
-            p.displayed=playing and p.key or nil
-        end)
-    end
-    shop.inspect.Activated:Connect(function()
-        if not preview or loading or closing or active then return end
-        local p={connections={},hidden={},items=table.clone(preview.items),angle=.16,tilt=.03}
-        active=p
-        shop.inspecting=true
-        menu.Visible=false
-        room.Visible=true
-        zoom.Text="Cận mặt"
-        label.Text="Đang dựng mẫu 3D…"
-        pose.Text="Đang tải"
-        heading.Text="Phòng thử 3D"
-        local desc=preview.base:Clone()
-        local ok,err=pcall(function() build(p,assemble(desc,p.items)) end)
-        desc:Destroy()
-        if not ok and active==p then shop.closeRoom() issue("Phòng thử",err) end
-    end)
-    local size=gui.AbsoluteSize
-    shop.fitStudio(size.Y>size.X and 370 or 730,size.Y>size.X and 646 or 454)
+	local room=rect(panel,"Studio3D",0,0,730,454,bg,30)
+	glass.panel(room,.04)
+	room.Active=true
+	room.Visible=false
+	room.ZIndex=10
+	local heading=text(room,"StudioTitle",18,12,215,38,"Phòng thử 3D",18)
+	local backToShop=btn(room,"StudioBack",0,0,92,38,"Quay lại",tile)
+	local box=rect(room,"Backdrop",0,0,100,100,ink,24)
+	glass.panel(box,.1)
+	local canvas=ui("ViewportFrame",box,{Name="StudioView",Size=UDim2.fromScale(1,1),
+		BackgroundTransparency=1,BorderSizePixel=0,Active=true,Ambient=rgb(155,158,171),
+		LightColor=rgb(255,245,234),LightDirection=Vector3.new(-.46,-.6,.8)})
+	shop.copySky(canvas)
+	local label=text(room,"StudioNote",15,0,240,28,"",13,lilac)
+	label.TextXAlignment=Enum.TextXAlignment.Center
+	local prev=btn(room,"PreviousPose",0,0,42,42,"")
+	glass.icon(prev,"back",0,0)
+	local pose=btn(room,"StudioPose",0,0,130,42,"Đứng",accent)
+	local nextPose=btn(room,"NextPose",0,0,42,42,"")
+	glass.icon(nextPose,"next",0,0)
+	local zoom=btn(room,"StudioZoom",0,0,90,42,"Cận mặt")
+	local active,finger
+	local function camera()
+		local p=active
+		if not p or not p.center then return end
+		local size=canvas.AbsoluteSize
+		local aspect=math.max(.25,size.X/math.max(1,size.Y))
+		local center=p.center
+		local half=math.max(p.extent.Y*.5,math.sqrt(p.extent.X^2+p.extent.Z^2)*.5/aspect)
+		if p.close and p.head then
+			center=p.head.Position
+			half=math.max(p.head.Size.Y*1.25,p.head.Size.X/aspect)
+		end
+		local dist=half*1.12/math.tan(math.rad(p.camera.FieldOfView/2))
+		local angle=p.angle
+		local ray=Vector3.new(math.sin(angle)*math.cos(p.tilt),math.sin(p.tilt),-math.cos(angle)*math.cos(p.tilt))
+		p.camera.CFrame=CFrame.lookAt(center+ray*dist,center)
+	end
+	function shop.fitStudio(w,h)
+		room.Size=UDim2.fromOffset(w,h)
+		place(heading,18,10,w-135,38)
+		place(backToShop,w-108,10,92,38)
+		place(box,14,57,w-28,h-151)
+		place(label,15,h-92,w-30,28)
+		local width=math.min(444,w-28)
+		local x=(w-width)/2
+		place(prev,x,h-57,44,42)
+		place(pose,x+50,h-57,width-200,42)
+		place(nextPose,x+width-144,h-57,44,42)
+		place(zoom,x+width-94,h-57,94,42)
+		camera()
+	end
+	function shop.closeRoom()
+		shop.inspecting=false
+		room.Visible=false
+		local p=active
+		active=nil
+		finger=nil
+		if not p then return end
+		canvas.CurrentCamera=nil
+		if p.camera then p.camera:Destroy() end
+		dispose(p)
+		if p.world then p.world:Destroy() end
+	end
+	local function cycle(step)
+		local p=active
+		if not p or not p.choices then return end
+		p.index=(p.index-1+step)%#p.choices+1
+		local choice=p.choices[p.index]
+		pose.Text=choice[2]
+		p.key=choice[1]
+		p.displayed=nil
+		if p.errors[p.key] then
+			p.errors[p.key]=nil
+			if p.tracks[p.key] then p.tracks[p.key]:Destroy() p.tracks[p.key]=nil end
+			p.current=nil
+		end
+		label.Text=p.key=="Still" and "Kéo để xoay · Chạm tên dáng để đổi" or "Kéo để xoay · Đang tải chuyển động"
+	end
+	prev.Activated:Connect(function() cycle(-1) end)
+	nextPose.Activated:Connect(function() cycle(1) end)
+	pose.Activated:Connect(function() cycle(1) end)
+	zoom.Activated:Connect(function()
+		if not active then return end
+		active.close=not active.close
+		zoom.Text=active.close and "Toàn thân" or "Cận mặt"
+		camera()
+	end)
+	backToShop.Activated:Connect(shop.closeRoom)
+	canvas:GetPropertyChangedSignal("AbsoluteSize"):Connect(camera)
+	canvas.InputBegan:Connect(function(ev)
+		if not active or finger or (ev.UserInputType~=touch and ev.UserInputType~=mouse) then return end
+		finger={event=ev,x=ev.Position.X,y=ev.Position.Y,angle=active.angle,tilt=active.tilt}
+	end)
+	local function build(p,desc)
+		shop.motionFields(p,desc)
+		local model=shop.buildRig(desc,function() return p~=active end)
+		if not model then return end
+		p.model=model
+		local actor=assert(model:FindFirstChildOfClass("Humanoid"),"Mẫu thiếu Humanoid")
+		actor.EvaluateStateMachine=false
+		actor.AutoRotate=false
+		actor.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
+		shop.motionSetup(p,model,actor)
+		local root=assert(rootOf(model),"Mẫu thiếu thân")
+		for _,v in ipairs(model:GetDescendants()) do
+			if v:IsA("BaseScript") or v:IsA("BodyMover") then v:Destroy()
+			elseif v:IsA("BasePart") then
+				v.Anchored=v==root
+				v.CanCollide=false
+				v.CanTouch=false
+				v.CanQuery=false
+			end
+		end
+		p.world=ui("WorldModel",canvas,{Name="StudioWorld"})
+		model.Parent=p.world
+		model:PivotTo(CFrame.new())
+		shop.playMood(p)
+		local bounds,extent=model:GetBoundingBox()
+		p.center=bounds.Position
+		p.extent=extent
+		p.head=model:FindFirstChild("Head")
+		p.camera=ui("Camera",canvas,{Name="StudioCamera",FieldOfView=30})
+		canvas.CurrentCamera=p.camera
+		-- Standard Roblox R15 references for the fitting room only. Never
+		-- substitute a default for a requested pack or a denied paid clip.
+		if not next(p.fields) and not next(p.clips) then
+			local defaults={Idle=507766666,Walk=507777826,Run=507767714,Jump=507765000,
+				Fall=507767968,Swim=507784897,Climb=507765644}
+			for name,id in pairs(defaults) do p.clips[name]="rbxassetid://"..id end
+		end
+		p.choices={}
+		if p.emote then table.insert(p.choices,{"Emote","Emote"}) end
+		for _,s in ipairs(shop.states) do
+			if p.clips[s[1]] or p.fields[s[1]] then table.insert(p.choices,s) end
+		end
+		table.insert(p.choices,{"Still","Dáng tĩnh"})
+		p.index=1
+		cycle(0)
+		camera()
+		p.notice=function(msg) if p==active then label.Text=msg end end
+		local function listen(event,fn) table.insert(p.connections,event:Connect(fn)) end
+		listen(inputService.InputChanged,function(ev)
+			if not finger then return end
+			if ev~=finger.event and not (finger.event.UserInputType==mouse
+				and ev.UserInputType==Enum.UserInputType.MouseMovement) then return end
+			local speed=math.pi/math.max(90,canvas.AbsoluteSize.X*.6)
+			p.angle=finger.angle+(ev.Position.X-finger.x)*speed
+			p.tilt=math.clamp(finger.tilt+(ev.Position.Y-finger.y)*speed,-.72,.72)
+			camera()
+		end)
+		listen(inputService.InputEnded,function(ev)
+			if finger and (ev==finger.event or (ev.UserInputType==mouse and finger.event.UserInputType==mouse)) then finger=nil end
+		end)
+		listen(inputService.WindowFocusReleased,function() finger=nil end)
+		listen(run.PreRender,function(dt)
+			if active~=p then return end
+			local playing=shop.playMotion(p,p.key~="Still" and p.key or nil,dt)
+			if playing and p.displayed~=p.key then
+				label.Text="Kéo để xoay · Chạm tên dáng để đổi"
+			end
+			p.displayed=playing and p.key or nil
+		end)
+	end
+	shop.inspect.Activated:Connect(function()
+		if not preview or loading or closing or active then return end
+		local p={connections={},hidden={},items=table.clone(preview.items),angle=.16,tilt=.03}
+		active=p
+		shop.inspecting=true
+		menu.Visible=false
+		room.Visible=true
+		zoom.Text="Cận mặt"
+		label.Text="Đang dựng mẫu 3D…"
+		pose.Text="Đang tải"
+		heading.Text="Phòng thử 3D"
+		local desc=preview.base:Clone()
+		local ok,err=pcall(function() build(p,assemble(desc,p.items)) end)
+		desc:Destroy()
+		if not ok and active==p then shop.closeRoom() issue("Phòng thử",err) end
+	end)
+	local size=gui.AbsoluteSize
+	shop.fitStudio(size.Y>size.X and 386 or 766,size.Y>size.X and 696 or 484)
 end
 
 local function prepare(p)
-    local model,char=p.model,p.char
-    -- Apply the experience's uniform avatar scale only to the private model.
-    -- Body proportions from the chosen description are already baked into it.
-    pcall(function()
-        local size=char:GetScale()
-        if size>0 and size<math.huge and math.abs(size-1)>.001 then
-            model:ScaleTo(model:GetScale()*size)
-        end
-    end)
-    local root,anchor=rootOf(char),rootOf(model)
-    assert(root,"Avatar chưa có phần thân")
-    assert(anchor,"Bộ tải về chưa có phần thân")
-    p.root=root
-    local hum=char:FindFirstChildOfClass("Humanoid")
-    local rig=model:FindFirstChildOfClass("Humanoid")
-    local classic=(hum and hum.RigType==Enum.HumanoidRigType.R6) or char:FindFirstChild("Torso")~=nil
-    local head=char:FindFirstChild("Head") or root
-    local function clearance(m,h,part,r6)
-        if not h or part.Name~="HumanoidRootPart" then return 0 end
-        local leg=r6 and (m:FindFirstChild("Left Leg") or m:FindFirstChild("Right Leg"))
-        return math.max(.01,part.Size.Y*.5+h.HipHeight+(leg and leg.Size.Y or 0))
-    end
-    local function heights()
-        local from=clearance(char,hum,root,classic)
-        local to=clearance(model,rig,anchor,false)
-        if from<=0 or to<=0 then return 0,1 end
-        return to-from,math.clamp(to/from,.04,24)
-    end
-    local rise,factor=heights()
-    model.Name="BhubLocalPreview"
-    if rig then
-        pcall(function() rig.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None end)
-        rig.EvaluateStateMachine=false
-        rig.RequiresNeck=false
-        rig.BreakJointsOnDeath=false
-        pcall(function() rig.AutoRotate=false end)
-    end
-    p.stage="Chuẩn bị mẫu"
-    if (p.motion or p.mood) and rig then
-        p.humanoid=hum
-        shop.motionSetup(p,model,rig)
-    end
-    for _,o in ipairs(model:GetDescendants()) do
-        if o:IsA("BasePart") then
-            o.Anchored=true
-            o.CanCollide=false
-            o.CanTouch=false
-            o.CanQuery=false
-            o.CastShadow=false
-            p.parts[#p.parts+1]=o
-        elseif o:IsA("BaseScript") or (o:IsA("Animator") and not p.animator) then
-            o:Destroy()
-        end
-    end
-    assert(#p.parts>1,"Mẫu không có đủ bộ phận")
-    local offset=Vector3.new(0,rise,0)
-    local links={}
-    local joints={}
-    for _,joint in ipairs(model:GetDescendants()) do
-        if joint:IsA("Motor6D") and joint.Part1 and joint.Part0 then joints[joint.Part1]=joint end
-    end
-    local sourceJoints={}
-    if not classic then
-        for _,v in ipairs(char:GetDescendants()) do
-            if v:IsA("Motor6D") and v.Part1 and v.Part0 then sourceJoints[v.Part1]=v end
-        end
-    end
-    local partial,rootDriven=false,false
-    p.stage="Đọc dáng"
-    for _,j in ipairs(skeleton) do
-        local target=model:FindFirstChild(j[1])
-        local base=model:FindFirstChild(j[2])
-        local key=j[3].."RigAttachment"
-        local a=base and base:FindFirstChild(key)
-        local b=target and target:FindFirstChild(key)
-        if j[3]=="Root" and base and not a then a=base:FindFirstChild("RootAttachment") end
-        local src=char:FindFirstChild(classic and j[4] or j[1])
-        local joint=joints[target]
-        local live=sourceJoints[src]
-        -- Transfer joint-space rotation, preserving the destination rig's
-        -- authored pivots. Only displacement is scaled, never angles.
-        if joint and live and joint.Part0==base and live.Part0.Name==j[2] then
-            links[#links+1]={base,target,src,motor=live,c0=joint.C0,inv=joint.C1:Inverse()}
-            if j[3]=="Root" then rootDriven=true end
-        elseif a and b and src and src:IsA("BasePart") and a:IsA("Attachment") and b:IsA("Attachment") then
-            links[#links+1]={base,target,src,a.Position,b.Position}
-        elseif joint and joint.Part0==base and src and src:IsA("BasePart") then
-            links[#links+1]={base,target,src,joint.C0.Position,joint.C1.Position}
-        elseif not classic and target and base and target:IsA("BasePart") and base:IsA("BasePart") then
-            links[#links+1]={base,target,rest=base.CFrame:ToObjectSpace(target.CFrame)}
-            partial=true
-        end
-    end
-    -- The only moving objects we write to belong to a private, anchored preview.
-    -- Cache neutral transforms before disabling its mechanical joints.
-    local offsets,indices,followers,transforms={},{},{},{}
-    for i,part in ipairs(p.parts) do
-        indices[part]=i
-        offsets[i]=anchor.CFrame:ToObjectSpace(part.CFrame)
-    end
-    local mechanics={}
-    for _,joint in ipairs(model:GetDescendants()) do
-        if joint:IsA("JointInstance") or joint:IsA("WeldConstraint") then
-            local a,b=joint.Part0,joint.Part1
-            if a and b and indices[a] and indices[b] then
-                if a.Parent~=model then a,b=b,a end
-                if a.Parent==model and b.Parent~=model then
-                    local rel=a.CFrame:ToObjectSpace(b.CFrame)
-                    if joint:IsA("Weld") then
-                        if a==joint.Part0 then rel=joint.C0*joint.C1:Inverse()
-                        else rel=joint.C1*joint.C0:Inverse() end
-                    end
-                    followers[#followers+1]={indices[a],indices[b],rel}
-                end
-            end
-            if joint.Enabled then mechanics[#mechanics+1]=joint end
-            joint.Enabled=false
-        elseif joint:IsA("Constraint") then
-            if joint.Enabled then mechanics[#mechanics+1]=joint end
-            joint.Enabled=false
-        elseif joint:IsA("BodyMover") then
-            joint:Destroy()
-        end
-    end
-    for _,pair in ipairs(links) do
-        pair[1],pair[2]=indices[pair[1]],indices[pair[2]]
-    end
-    p.dynamic=#links==#skeleton
-    if partial then p.partial=true end
-    p.rig=classic and "R6" or (hum and "R15" or "Tùy biến")
-    local rootIndex=indices[anchor]
-    -- A WorldModel inside a passive ScreenGui has no physics connection to Workspace.
-    -- Only the local display camera and the generated mesh parts are updated.
-    p.layer=ui("ScreenGui",parent,{Name="BhubOutfit",ResetOnSpawn=false,DisplayOrder=-12,
-        IgnoreGuiInset=true,ScreenInsets=Enum.ScreenInsets.None,ClipToDeviceSafeArea=false})
-    local view=ui("ViewportFrame",p.layer,{Name="OutfitView",Size=UDim2.fromScale(1,1),
-        BackgroundTransparency=1,BorderSizePixel=0,Active=false,Interactable=false,Selectable=false,
-        Visible=false,Ambient=rgb(182,182,196),LightColor=rgb(246,241,231),
-        LightDirection=Vector3.new(-.5,-1,-.45)})
-    -- Let the preview pick up the local sky and sun without changing game lighting.
-    shop.copySky(view)
-    local nextLight=0
-    local function syncLight()
-        local now=os.clock()
-        if now<nextLight or not lighting.OutdoorAmbient then return end
-        nextLight=now+(glass.light and 1.2 or .35)
-        local sun=lighting:GetSunDirection()
-        local day=math.clamp(sun.Y*2.4,0,1)
-        local ambient=lighting.Ambient:Lerp(lighting.OutdoorAmbient,.55)
-        view.Ambient=ambient:Lerp(rgb(140,143,154),.42)
-        view.LightDirection=day>0 and -sun or -lighting:GetMoonDirection()
-        view.LightColor=rgb(133,153,197):Lerp(rgb(255,245,226),day)
-    end
+	local model,char=p.model,p.char
+	-- Apply the experience's uniform avatar scale only to the private model.
+	-- Body proportions from the chosen description are already baked into it.
+	pcall(function()
+		local size=char:GetScale()
+		if size>0 and size<math.huge and math.abs(size-1)>.001 then
+			model:ScaleTo(model:GetScale()*size)
+		end
+	end)
+	local root,anchor=rootOf(char),rootOf(model)
+	assert(root,"Avatar chưa có phần thân")
+	assert(anchor,"Bộ tải về chưa có phần thân")
+	p.root=root
+	local hum=char:FindFirstChildOfClass("Humanoid")
+	local rig=model:FindFirstChildOfClass("Humanoid")
+	local classic=(hum and hum.RigType==Enum.HumanoidRigType.R6) or char:FindFirstChild("Torso")~=nil
+	local head=char:FindFirstChild("Head") or root
+	local function clearance(m,h,part,r6)
+		if not h or part.Name~="HumanoidRootPart" then return 0 end
+		local leg=r6 and (m:FindFirstChild("Left Leg") or m:FindFirstChild("Right Leg"))
+		return math.max(.01,part.Size.Y*.5+h.HipHeight+(leg and leg.Size.Y or 0))
+	end
+	local function heights()
+		local from=clearance(char,hum,root,classic)
+		local to=clearance(model,rig,anchor,false)
+		if from<=0 or to<=0 then return 0,1 end
+		return to-from,math.clamp(to/from,.04,24)
+	end
+	local rise,factor=heights()
+	model.Name="BhubLocalPreview"
+	if rig then
+		pcall(function() rig.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None end)
+		rig.EvaluateStateMachine=false
+		rig.RequiresNeck=false
+		rig.BreakJointsOnDeath=false
+		pcall(function() rig.AutoRotate=false end)
+	end
+	p.stage="Chuẩn bị mẫu"
+	if (p.motion or p.mood) and rig then
+		p.humanoid=hum
+		shop.motionSetup(p,model,rig)
+	end
+	for _,o in ipairs(model:GetDescendants()) do
+		if o:IsA("BasePart") then
+			o.Anchored=true
+			o.CanCollide=false
+			o.CanTouch=false
+			o.CanQuery=false
+			o.CastShadow=false
+			p.parts[#p.parts+1]=o
+		elseif o:IsA("BaseScript") or (o:IsA("Animator") and not p.animator) then
+			o:Destroy()
+		end
+	end
+	assert(#p.parts>1,"Mẫu không có đủ bộ phận")
+	local offset=Vector3.new(0,rise,0)
+	local links={}
+	local joints={}
+	for _,joint in ipairs(model:GetDescendants()) do
+		if joint:IsA("Motor6D") and joint.Part1 and joint.Part0 then joints[joint.Part1]=joint end
+	end
+	local sourceJoints={}
+	if not classic then
+		for _,v in ipairs(char:GetDescendants()) do
+			if v:IsA("Motor6D") and v.Part1 and v.Part0 then sourceJoints[v.Part1]=v end
+		end
+	end
+	local partial,rootDriven=false,false
+	p.stage="Đọc dáng"
+	for _,j in ipairs(skeleton) do
+		local target=model:FindFirstChild(j[1])
+		local base=model:FindFirstChild(j[2])
+		local key=j[3].."RigAttachment"
+		local a=base and base:FindFirstChild(key)
+		local b=target and target:FindFirstChild(key)
+		if j[3]=="Root" and base and not a then a=base:FindFirstChild("RootAttachment") end
+		local src=char:FindFirstChild(classic and j[4] or j[1])
+		local joint=joints[target]
+		local live=sourceJoints[src]
+		-- Transfer joint-space rotation, preserving the destination rig's
+		-- authored pivots. Only displacement is scaled, never angles.
+		if joint and live and joint.Part0==base and live.Part0.Name==j[2] then
+			links[#links+1]={base,target,src,motor=live,c0=joint.C0,inv=joint.C1:Inverse()}
+			if j[3]=="Root" then rootDriven=true end
+		elseif a and b and src and src:IsA("BasePart") and a:IsA("Attachment") and b:IsA("Attachment") then
+			links[#links+1]={base,target,src,a.Position,b.Position}
+		elseif joint and joint.Part0==base and src and src:IsA("BasePart") then
+			links[#links+1]={base,target,src,joint.C0.Position,joint.C1.Position}
+		elseif not classic and target and base and target:IsA("BasePart") and base:IsA("BasePart") then
+			links[#links+1]={base,target,rest=base.CFrame:ToObjectSpace(target.CFrame)}
+			partial=true
+		end
+	end
+	-- The only moving objects we write to belong to a private, anchored preview.
+	-- Cache neutral transforms before disabling its mechanical joints.
+	local offsets,indices,followers,transforms={},{},{},{}
+	for i,part in ipairs(p.parts) do
+		indices[part]=i
+		offsets[i]=anchor.CFrame:ToObjectSpace(part.CFrame)
+	end
+	local mechanics={}
+	for _,joint in ipairs(model:GetDescendants()) do
+		if joint:IsA("JointInstance") or joint:IsA("WeldConstraint") then
+			local a,b=joint.Part0,joint.Part1
+			if a and b and indices[a] and indices[b] then
+				if a.Parent~=model then a,b=b,a end
+				if a.Parent==model and b.Parent~=model then
+					local rel=a.CFrame:ToObjectSpace(b.CFrame)
+					if joint:IsA("Weld") then
+						if a==joint.Part0 then rel=joint.C0*joint.C1:Inverse()
+						else rel=joint.C1*joint.C0:Inverse() end
+					end
+					followers[#followers+1]={indices[a],indices[b],rel}
+				end
+			end
+			if joint.Enabled then mechanics[#mechanics+1]=joint end
+			joint.Enabled=false
+		elseif joint:IsA("Constraint") then
+			if joint.Enabled then mechanics[#mechanics+1]=joint end
+			joint.Enabled=false
+		elseif joint:IsA("BodyMover") then
+			joint:Destroy()
+		end
+	end
+	for _,pair in ipairs(links) do
+		pair[1],pair[2]=indices[pair[1]],indices[pair[2]]
+	end
+	p.dynamic=#links==#skeleton
+	if partial then p.partial=true end
+	p.rig=classic and "R6" or (hum and "R15" or "Tùy biến")
+	local rootIndex=indices[anchor]
+	-- A WorldModel inside a passive ScreenGui has no physics connection to Workspace.
+	-- Only the local display camera and the generated mesh parts are updated.
+	p.layer=ui("ScreenGui",parent,{Name="BhubOutfit",ResetOnSpawn=false,DisplayOrder=-12,
+		IgnoreGuiInset=true,ScreenInsets=Enum.ScreenInsets.None,ClipToDeviceSafeArea=false})
+	local view=ui("ViewportFrame",p.layer,{Name="OutfitView",Size=UDim2.fromScale(1,1),
+		BackgroundTransparency=1,BorderSizePixel=0,Active=false,Interactable=false,Selectable=false,
+		Visible=false,Ambient=rgb(182,182,196),LightColor=rgb(246,241,231),
+		LightDirection=Vector3.new(-.5,-1,-.45)})
+	-- Let the preview pick up the local sky and sun without changing game lighting.
+	shop.copySky(view)
+	local nextLight=0
+	local function syncLight()
+		local now=os.clock()
+		if now<nextLight or not lighting.OutdoorAmbient then return end
+		nextLight=now+(glass.light and 1.2 or .35)
+		local sun=lighting:GetSunDirection()
+		local day=math.clamp(sun.Y*2.4,0,1)
+		local ambient=lighting.Ambient:Lerp(lighting.OutdoorAmbient,.55)
+		view.Ambient=ambient:Lerp(rgb(140,143,154),.42)
+		view.LightDirection=day>0 and -sun or -lighting:GetMoonDirection()
+		view.LightColor=rgb(133,153,197):Lerp(rgb(255,245,226),day)
+	end
 
-    local world=ui("WorldModel",view,{Name="DisplayWorld"})
-    local mirror=ui("Camera",view,{Name="OutfitCamera"})
-    view.CurrentCamera=mirror
-    p.view=view
-    local ray=RaycastParams.new()
-    ray.FilterType=Enum.RaycastFilterType.Exclude
-    ray.FilterDescendantsInstances={char}
-    ray.IgnoreWater=true
-    -- Sample the camera after the default character and camera controllers.
-    -- The preview and camera share the same local origin to avoid large world coordinates.
-    local tooNear=false
-    local accepted,elapsed,samples=nil,0,0
-    local function obscured(origin,delta)
-        local hit=workspace:Raycast(origin,delta,ray)
-        if not hit then return false end
-        local obj=hit.Instance
-        return not obj or not obj:IsA("BasePart") or obj.Transparency<0.85
-    end
-    -- A centered crop preserves the pixel focal length on both axes. No
-    -- supersampling, upscaled images or per-frame viewport reallocations.
-    local radius,rx,ry,steady=0,1,1,0
-    for _,part in ipairs(p.parts) do
-        if part.Size and part.Size.Magnitude and part.Position then
-            radius=math.max(radius,(part.Position-anchor.Position).Magnitude+part.Size.Magnitude*.5)
-        end
-    end
-    radius=radius*1.45
-    view.AnchorPoint=Vector2.new(.5,.5)
-    view.Position=UDim2.fromScale(.5,.5)
-    local function fitProjection(camera,point,dt)
-        local size=camera.ViewportSize
-        local x,y=1,1
-        local r=radius+math.abs(rise)
-        local half=math.tan(math.rad(camera.FieldOfView)*.5)
-        if size and size.X>0 and size.Y>0 and point.X and r>0 and point.Z>r then
-            local projected=r*size.Y*.5/half
-            local function cover(c,n)
-                local bounds=(math.abs(c-.5*n)*point.Z+projected)/(point.Z-r)
-                return math.clamp(math.ceil((bounds+24)*8/n)/4,.5,1)
-            end
-            x=cover(point.X,size.X)
-            if point.Y then y=cover(point.Y,size.Y) end
-        end
-        if x>rx or y>ry then
-            x,y=math.max(x,rx),math.max(y,ry)
-            steady=0
-        elseif x<rx or y<ry then
-            steady=steady+(dt or 0)
-            if steady<.65 then x,y=rx,ry else steady=0 end
-        else steady=0 end
-        if x~=rx or y~=ry then
-            rx,ry=x,y
-            view.Size=UDim2.fromScale(x,y)
-        end
-        local fov=ry==1 and camera.FieldOfView or math.deg(2*math.atan(half*ry))
-        if not mirror.FieldOfView or math.abs(mirror.FieldOfView-fov)>.001 then mirror.FieldOfView=fov end
-    end
+	local world=ui("WorldModel",view,{Name="DisplayWorld"})
+	local mirror=ui("Camera",view,{Name="OutfitCamera"})
+	view.CurrentCamera=mirror
+	p.view=view
+	local ray=RaycastParams.new()
+	ray.FilterType=Enum.RaycastFilterType.Exclude
+	ray.FilterDescendantsInstances={char}
+	ray.IgnoreWater=true
+	-- Sample the camera after the default character and camera controllers.
+	-- The preview and camera share the same local origin to avoid large world coordinates.
+	local tooNear=false
+	local accepted,elapsed,samples=nil,0,0
+	local function obscured(origin,delta)
+		local hit=workspace:Raycast(origin,delta,ray)
+		if not hit then return false end
+		local obj=hit.Instance
+		return not obj or not obj:IsA("BasePart") or obj.Transparency<0.85
+	end
+	-- A centered crop preserves the pixel focal length on both axes. No
+	-- supersampling, upscaled images or per-frame viewport reallocations.
+	local radius,rx,ry,steady=0,1,1,0
+	for _,part in ipairs(p.parts) do
+		if part.Size and part.Size.Magnitude and part.Position then
+			radius=math.max(radius,(part.Position-anchor.Position).Magnitude+part.Size.Magnitude*.5)
+		end
+	end
+	radius=radius*1.45
+	view.AnchorPoint=Vector2.new(.5,.5)
+	view.Position=UDim2.fromScale(.5,.5)
+	local function fitProjection(camera,point,dt)
+		local size=camera.ViewportSize
+		local x,y=1,1
+		local r=radius+math.abs(rise)
+		local half=math.tan(math.rad(camera.FieldOfView)*.5)
+		if size and size.X>0 and size.Y>0 and point.X and r>0 and point.Z>r then
+			local projected=r*size.Y*.5/half
+			local function cover(c,n)
+				local bounds=(math.abs(c-.5*n)*point.Z+projected)/(point.Z-r)
+				return math.clamp(math.ceil((bounds+24)*8/n)/4,.5,1)
+			end
+			x=cover(point.X,size.X)
+			if point.Y then y=cover(point.Y,size.Y) end
+		end
+		if x>rx or y>ry then
+			x,y=math.max(x,rx),math.max(y,ry)
+			steady=0
+		elseif x<rx or y<ry then
+			steady=steady+(dt or 0)
+			if steady<.65 then x,y=rx,ry else steady=0 end
+		else steady=0 end
+		if x~=rx or y~=ry then
+			rx,ry=x,y
+			view.Size=UDim2.fromScale(x,y)
+		end
+		local fov=ry==1 and camera.FieldOfView or math.deg(2*math.atan(half*ry))
+		if not mirror.FieldOfView or math.abs(mirror.FieldOfView-fov)>.001 then mirror.FieldOfView=fov end
+	end
 
-    local function inView(dt)
-        syncLight()
-        local camera=workspace.CurrentCamera
-        if not camera then return false end
-        if p.sceneCamera~=camera then
-            p.sceneCamera=camera
-            ray.FilterDescendantsInstances={char,camera}
-        end
-        local camCF=camera:GetRenderCFrame()
-        local headDelta=head.Position-camCF.Position
-        local proximity=math.clamp(head.Size.Y,.15,1.65)
-        tooNear=headDelta.Magnitude<proximity*(tooNear and 1.35 or .8)
-        local point=camera:WorldToViewportPoint(root.Position)
-        if tooNear or point.Z<=0 then
-            accepted,elapsed,samples=false,0,0
-            return false
-        end
-        local torsoDelta=root.Position-camCF.Position
-        local clear=not (obscured(camCF.Position,torsoDelta) and obscured(camCF.Position,headDelta))
-        if accepted==nil or clear==accepted then
-            accepted,elapsed,samples=clear,0,0
-        else
-            elapsed=elapsed+math.min(dt or 1/60,0.05)
-            samples=samples+1
-            if samples>=3 and elapsed>=(clear and .12 or .085) then
-                accepted,elapsed,samples=clear,0,0
-            end
-        end
-        if not accepted then return false end
-        fitProjection(camera,point,dt)
-        mirror.CFrame=camCF-root.CFrame.Position
-        return true
-    end
-    local pelvis=char:FindFirstChild("LowerTorso")
-    local lowerSocket=pelvis and pelvis:FindFirstChild("RootRigAttachment")
-    local rootSocket=root:FindFirstChild("RootRigAttachment")
-    local written={}
-    local function align(dt)
-        local h,newFactor=heights()
-        if h~=rise then rise=h offset=Vector3.new(0,rise,0) end
-        factor=newFactor
-        local cf=root.CFrame.Rotation+offset
-        if p.animator and p.motion and model.Parent then
-            local key=shop.movement(p)
-            if key~="Emote" and not p.fields[key] then key=nil end
-            local playing=shop.playMotion(p,key,dt)
-            if p.playing~=playing then
-                p.playing=playing
-                table.clear(written)
-                for _,part in ipairs(p.parts) do part.Anchored=not playing or part==anchor end
-                for _,joint in ipairs(mechanics) do joint.Enabled=playing end
-            end
-            if playing then
-                anchor.CFrame=cf
-                return
-            end
-        end
-        -- Preserve authored hip translation (walk bob, emotes) as well as joint rotations.
-        if p.dynamic and not forceStatic and not rootDriven and pelvis and lowerSocket and rootSocket then
-            local d=pelvis.CFrame:PointToWorldSpace(lowerSocket.Position)-root.CFrame:PointToWorldSpace(rootSocket.Position)
-            if d.Magnitude<root.Size.Y*2 then cf=cf+d*factor end
-        end
-        -- Compute the entire pose from one snapshot. Never integrate the previous
-        -- frame or use a physical weld from the preview to the live character.
-        for i,relative in ipairs(offsets) do transforms[i]=cf*relative end
-        transforms[rootIndex]=cf
-        if p.dynamic and not forceStatic then
-            for _,pair in ipairs(links) do
-                local parentCF=transforms[pair[1]]
-                if pair.rest then
-                    transforms[pair[2]]=parentCF*pair.rest
-                elseif pair.motor and pair.motor.Part0 and pair.motor.Part1 then
-                    local m=pair.motor
-                    local pose=m.Transform
-                    local translation=pose.Position
-                    if translation.Magnitude>root.Size.Y*2 then translation=Vector3.new(0,0,0) end
-                    transforms[pair[2]]=parentCF*pair.c0*(pose.Rotation+translation*factor)*pair.inv
-                elseif pair.motor then
-                    transforms[pair[2]]=parentCF*pair.c0*pair.inv
-                else
-                    local rot=pair[3].CFrame.Rotation
-                    local pos=parentCF:PointToWorldSpace(pair[4])-rot:VectorToWorldSpace(pair[5])
-                    transforms[pair[2]]=CFrame.new(pos)*rot
-                end
-            end
-        end
-        for _,pair in ipairs(followers) do
-            transforms[pair[2]]=transforms[pair[1]]*pair[3]
-        end
-        for i,part in ipairs(p.parts) do
-            if written[i]~=transforms[i] then
-                part.CFrame=transforms[i]
-                written[i]=transforms[i]
-            end
-        end
-    end
-    p.inView=inView
-    p.stage="Đặt mẫu"
-    p.align=align
-    local ok,err=pcall(align)
-    if not ok then
-        if not p.dynamic or forceStatic then error(err) end
-        p.dynamic=false
-        p.stage="Dáng tĩnh"
-        align()
-    end
-    model.Parent=world
-    shop.playMood(p)
+	local function inView(dt)
+		syncLight()
+		local camera=workspace.CurrentCamera
+		if not camera then return false end
+		if p.sceneCamera~=camera then
+			p.sceneCamera=camera
+			ray.FilterDescendantsInstances={char,camera}
+		end
+		local camCF=camera:GetRenderCFrame()
+		local headDelta=head.Position-camCF.Position
+		local proximity=math.clamp(head.Size.Y,.15,1.65)
+		tooNear=headDelta.Magnitude<proximity*(tooNear and 1.35 or .8)
+		local point=camera:WorldToViewportPoint(root.Position)
+		if tooNear or point.Z<=0 then
+			accepted,elapsed,samples=false,0,0
+			return false
+		end
+		local torsoDelta=root.Position-camCF.Position
+		local clear=not (obscured(camCF.Position,torsoDelta) and obscured(camCF.Position,headDelta))
+		if accepted==nil or clear==accepted then
+			accepted,elapsed,samples=clear,0,0
+		else
+			elapsed=elapsed+math.min(dt or 1/60,0.05)
+			samples=samples+1
+			if samples>=3 and elapsed>=(clear and .12 or .085) then
+				accepted,elapsed,samples=clear,0,0
+			end
+		end
+		if not accepted then return false end
+		fitProjection(camera,point,dt)
+		mirror.CFrame=camCF-root.CFrame.Position
+		return true
+	end
+	local pelvis=char:FindFirstChild("LowerTorso")
+	local lowerSocket=pelvis and pelvis:FindFirstChild("RootRigAttachment")
+	local rootSocket=root:FindFirstChild("RootRigAttachment")
+	local written={}
+	local function align(dt)
+		local h,newFactor=heights()
+		if h~=rise then rise=h offset=Vector3.new(0,rise,0) end
+		factor=newFactor
+		local cf=root.CFrame.Rotation+offset
+		if p.animator and p.motion and model.Parent then
+			local key=shop.movement(p)
+			if key~="Emote" and not p.fields[key] then key=nil end
+			local playing=shop.playMotion(p,key,dt)
+			if p.playing~=playing then
+				p.playing=playing
+				table.clear(written)
+				for _,part in ipairs(p.parts) do part.Anchored=not playing or part==anchor end
+				for _,joint in ipairs(mechanics) do joint.Enabled=playing end
+			end
+			if playing then
+				anchor.CFrame=cf
+				return
+			end
+		end
+		-- Preserve authored hip translation (walk bob, emotes) as well as joint rotations.
+		if p.dynamic and not forceStatic and not rootDriven and pelvis and lowerSocket and rootSocket then
+			local d=pelvis.CFrame:PointToWorldSpace(lowerSocket.Position)-root.CFrame:PointToWorldSpace(rootSocket.Position)
+			if d.Magnitude<root.Size.Y*2 then cf=cf+d*factor end
+		end
+		-- Compute the entire pose from one snapshot. Never integrate the previous
+		-- frame or use a physical weld from the preview to the live character.
+		for i,relative in ipairs(offsets) do transforms[i]=cf*relative end
+		transforms[rootIndex]=cf
+		if p.dynamic and not forceStatic then
+			for _,pair in ipairs(links) do
+				local parentCF=transforms[pair[1]]
+				if pair.rest then
+					transforms[pair[2]]=parentCF*pair.rest
+				elseif pair.motor and pair.motor.Part0 and pair.motor.Part1 then
+					local m=pair.motor
+					local pose=m.Transform
+					local translation=pose.Position
+					if translation.Magnitude>root.Size.Y*2 then translation=Vector3.new(0,0,0) end
+					transforms[pair[2]]=parentCF*pair.c0*(pose.Rotation+translation*factor)*pair.inv
+				elseif pair.motor then
+					transforms[pair[2]]=parentCF*pair.c0*pair.inv
+				else
+					local rot=pair[3].CFrame.Rotation
+					local pos=parentCF:PointToWorldSpace(pair[4])-rot:VectorToWorldSpace(pair[5])
+					transforms[pair[2]]=CFrame.new(pos)*rot
+				end
+			end
+		end
+		for _,pair in ipairs(followers) do
+			transforms[pair[2]]=transforms[pair[1]]*pair[3]
+		end
+		for i,part in ipairs(p.parts) do
+			if written[i]~=transforms[i] then
+				part.CFrame=transforms[i]
+				written[i]=transforms[i]
+			end
+		end
+	end
+	p.inView=inView
+	p.stage="Đặt mẫu"
+	p.align=align
+	local ok,err=pcall(align)
+	if not ok then
+		if not p.dynamic or forceStatic then error(err) end
+		p.dynamic=false
+		p.stage="Dáng tĩnh"
+		align()
+	end
+	model.Parent=world
+	shop.playMood(p)
 end
 local function snapshot(p,id,name)
-    local art=p.entry
-    return {saved=true,id=id,title=name,art=art.art or thumbnail(art),base=p.base:Clone(),
-        items=table.clone(p.items),source=p.source,original=p.original}
+	local art=p.entry
+	return {saved=true,id=id,title=name,art=art.art or thumbnail(art),base=p.base:Clone(),
+		items=table.clone(p.items),source=p.source,original=p.original,fromAccount=p.fromAccount}
 end
 local function bind(p)
-    local char=p.char
-    local function mask(part)
-        if p.hidden[part]~=nil or not part:IsA("BasePart") then return end
-        if part:FindFirstAncestorOfClass("Tool") then return end
-        p.hidden[part]=part.LocalTransparencyModifier
-        part.LocalTransparencyModifier=1
-    end
-    local function unmask(part)
-        local old=p.hidden[part]
-        p.hidden[part]=nil
-        if old~=nil and part.LocalTransparencyModifier==1 then part.LocalTransparencyModifier=old end
-    end
-    local function connect(event,fn)
-        p.connections[#p.connections+1]=event:Connect(fn)
-    end
-    local function frame(dt)
-        local visibleNow=not shop.inspecting and p.inView(dt)
-        if visibleNow then
-            p.align(dt)
-            if not p.shown then
-                for _,part in ipairs(char:GetDescendants()) do mask(part) end
-            else
-                for part in pairs(p.hidden) do
-                    if part.LocalTransparencyModifier~=1 then part.LocalTransparencyModifier=1 end
-                end
-            end
-        elseif p.shown then
-            for part in pairs(p.hidden) do unmask(part) end
-        end
-        if p.shown~=visibleNow then
-            p.shown=visibleNow
-            p.view.Visible=visibleNow
-        end
-    end
-    p.stage="Đồng bộ góc nhìn"
-    frame()
-    connect(char.DescendantAdded,function(part) if p.shown then mask(part) end end)
-    connect(char.DescendantRemoving,unmask)
-    p.stage="Đồng bộ"
-    p.binding="Bhub_Outfit_"..tostring(player.UserId).."_"..tostring(wearID)
-    run:BindToRenderStep(p.binding,Enum.RenderPriority.Last.Value-1,function(dt)
-        if preview~=p then return end
-        if player.Character~=char or not p.root.Parent or not p.model.Parent or not p.layer.Parent then
-            local last=snapshot(preview,preview.entry.id,preview.entry.title)
-            last.transient=true
-            clearPreview()
-            if player.Character~=char or not p.root.Parent then resumeLook=last end
-            status("Đã trở về nhân vật gốc.")
-            return
-        end
-        local ok,err=pcall(frame,dt)
-        if not ok then clearPreview() issue("Đồng bộ",err) end
-    end)
+	local char=p.char
+	local function mask(part)
+		if p.hidden[part]~=nil or not part:IsA("BasePart") then return end
+		if part:FindFirstAncestorOfClass("Tool") then return end
+		p.hidden[part]=part.LocalTransparencyModifier
+		part.LocalTransparencyModifier=1
+	end
+	local function unmask(part)
+		local old=p.hidden[part]
+		p.hidden[part]=nil
+		if old~=nil and part.LocalTransparencyModifier==1 then part.LocalTransparencyModifier=old end
+	end
+	local function connect(event,fn)
+		p.connections[#p.connections+1]=event:Connect(fn)
+	end
+	local function frame(dt)
+		local visibleNow=not shop.inspecting and p.inView(dt)
+		if visibleNow then
+			p.align(dt)
+			if not p.shown then
+				for _,part in ipairs(char:GetDescendants()) do mask(part) end
+			else
+				for part in pairs(p.hidden) do
+					if part.LocalTransparencyModifier~=1 then part.LocalTransparencyModifier=1 end
+				end
+			end
+		elseif p.shown then
+			for part in pairs(p.hidden) do unmask(part) end
+		end
+		if p.shown~=visibleNow then
+			p.shown=visibleNow
+			p.view.Visible=visibleNow
+		end
+	end
+	p.stage="Đồng bộ góc nhìn"
+	frame()
+	connect(char.DescendantAdded,function(part) if p.shown then mask(part) end end)
+	connect(char.DescendantRemoving,unmask)
+	p.stage="Đồng bộ"
+	p.binding="Bhub_Outfit_"..tostring(player.UserId).."_"..tostring(wearID)
+	run:BindToRenderStep(p.binding,Enum.RenderPriority.Last.Value-1,function(dt)
+		if preview~=p then return end
+		if player.Character~=char or not p.root.Parent or not p.model.Parent or not p.layer.Parent then
+			local last=snapshot(preview,preview.entry.id,preview.entry.title)
+			last.transient=true
+			clearPreview()
+			if player.Character~=char or not p.root.Parent then resumeLook=last end
+			status("Đã trở về nhân vật gốc.")
+			return
+		end
+		local ok,err=pcall(frame,dt)
+		if not ok then clearPreview() issue("Đồng bộ",err) end
+	end)
 end
 local function wear(entry)
-    if closing or loading or not entry then return end
-    if preview and not entry.kind and preview.entry.id==entry.id then
-        clearPreview()
-        status("Đã về trang phục gốc.")
-        return
-    end
-    local char=player.Character
-    if not char then status("Chờ nhân vật xuất hiện.",true) return end
-    resumeLook=nil
-    wearID=wearID+1
-    local token=wearID
-    local function stale() return closing or token~=wearID or char~=player.Character end
-    local p={entry=entry,char=char,stage="Phối đồ",hidden={},parts={},connections={}}
-    loading=true
-    refresh()
-    status("Đang tải "..entry.title)
-    local desc
-    local ok,err=pcall(function()
-        desc=buildLook(p,entry)
-        if not desc or stale() then return end
-        p.stage="Tạo trang phục"
-        p.model=Players:CreateHumanoidModelFromDescriptionAsync(desc,Enum.HumanoidRigType.R15)
-        if stale() then return end
-        p.stage="Hiển thị"
-        local ready=false
-        if p.native and collectClassic(p) then
-            local success,valid=pcall(function()
-                if not shop.rigidPlan(p) then return false end
-                if p.handles then shop.copyHandles(p) end
-                return true
-            end)
-            ready=success and valid
-        end
-        if ready then
-            p.model:Destroy()
-            p.model=nil
-        else
-            if p.visuals then p.visuals:Destroy() p.visuals=nil end
-            p.handles=nil
-            p.native=false
-            prepare(p)
-        end
-    end)
-    if p.working then p.working:Destroy() p.working=nil end
-    if stale() then
-        dispose(p)
-        if token==wearID then loading=false refresh() end
-        return
-    end
-    loading=false
-    if not ok then
-        dispose(p)
-        refresh()
-        issue(p.stage,err)
-        return
-    end
-    if not desc then
-        dispose(p)
-        clearPreview()
-        status("Đã tháo món cuối cùng.")
-        return
-    end
-    -- Keep the current look intact while the new one loads.
-    dispose(preview)
-    preview=nil
-    local applied,why=pcall(p.native and dressClassic or bind,p)
-    if not applied then
-        dispose(p)
-        refresh()
-        issue(p.stage,why)
-        return
-    end
-    preview=p
-    if (entry.userId or entry.account or entry.directOutfit) and not entry.snapshot then
-        entry=table.clone(entry)
-        entry.snapshot=p.base:Clone()
-        p.entry=entry
-        p.source=entry
-    end
-    if (entry.userId or entry.account or entry.directOutfit) and pinned[entry.id] then pinned[entry.id]=entry end
-    if not entry.transient and (not entry.kind or shop.active(entry,p)) then
-        for i,old in ipairs(history) do
-            if old.id==entry.id then table.remove(history,i) break end
-        end
-        table.insert(history,1,entry)
-        if #history>60 then table.remove(history) end
-    end
-    if tab=="picks" and shelf==4 then shop.collection() else refresh() end
-    detail=p.rig.." · "..entry.title.."\n"..(p.native and "Hiển thị trực tiếp trên nhân vật gốc."
-        or (p.partial and "Một số khớp dùng dáng gốc." or p.dynamic and "Đã đồng bộ dáng." or "Thiếu khớp chuẩn. Hiển thị dáng tĩnh."))
-    log.Text=detail
-    local action=entry.userId and "Đã sao chép" or (shop.active(entry,p) and "Đã mặc" or "Đã tháo")
-    if p.current and p.errors[p.current] then status("Chưa phát được động tác · Giữ dáng gốc",true) return end
-    if p.emote then action="Thử emote khi đứng yên" end
-    status(action.." · "..entry.title..((not p.native and (forceStatic or not p.dynamic)) and " · Dáng tĩnh" or ""))
+	if closing or loading or not entry then return end
+	if preview and not entry.kind and preview.entry.id==entry.id then
+		clearPreview()
+		status("Đã về trang phục gốc.")
+		return
+	end
+	local char=player.Character
+	if not char then status("Chờ nhân vật xuất hiện.",true) return end
+	resumeLook=nil
+	wearID=wearID+1
+	local token=wearID
+	local function stale() return closing or token~=wearID or char~=player.Character end
+	local p={entry=entry,char=char,stage="Phối đồ",hidden={},parts={},connections={}}
+	loading=true
+	refresh()
+	status("Đang tải "..entry.title)
+	local desc
+	local ok,err=pcall(function()
+		desc=buildLook(p,entry)
+		if not desc or stale() then return end
+		p.stage=shop.hasBody(desc) and "Kiểm tra dáng R15" or "Tạo trang phục"
+		p.model=shop.buildRig(desc,stale)
+		if stale() then return end
+		p.stage="Hiển thị"
+		local ready=false
+		if p.native and collectClassic(p) then
+			local success,valid=pcall(function()
+				if not shop.rigidPlan(p) then return false end
+				if p.handles then shop.copyHandles(p) end
+				return true
+			end)
+			ready=success and valid
+		end
+		if ready then
+			p.model:Destroy()
+			p.model=nil
+		else
+			if p.visuals then p.visuals:Destroy() p.visuals=nil end
+			p.handles=nil
+			p.native=false
+			prepare(p)
+		end
+	end)
+	if p.working then p.working:Destroy() p.working=nil end
+	if stale() then
+		dispose(p)
+		if token==wearID then loading=false refresh() end
+		return
+	end
+	loading=false
+	if not ok then
+		dispose(p)
+		refresh()
+		issue(p.stage,err)
+		return
+	end
+	if not desc then
+		dispose(p)
+		clearPreview()
+		status("Đã tháo món cuối cùng.")
+		return
+	end
+	-- Keep the current look intact while the new one loads.
+	dispose(preview)
+	preview=nil
+	local applied,why=pcall(p.native and dressClassic or bind,p)
+	if not applied then
+		dispose(p)
+		refresh()
+		issue(p.stage,why)
+		return
+	end
+	preview=p
+	if (entry.userId or entry.account or entry.directOutfit) and not entry.snapshot then
+		entry=table.clone(entry)
+		entry.snapshot=p.base:Clone()
+		p.entry=entry
+		p.source=entry
+	end
+	if (entry.userId or entry.account or entry.directOutfit) and pinned[entry.id] then pinned[entry.id]=entry end
+	if not entry.transient and (not entry.kind or shop.active(entry,p)) then
+		for i,old in ipairs(history) do
+			if old.id==entry.id then table.remove(history,i) break end
+		end
+		table.insert(history,1,entry)
+		if #history>60 then table.remove(history) end
+	end
+	if tab=="picks" and shelf==4 then shop.collection() else refresh() end
+	detail=p.rig.." · "..entry.title.."\n"..(p.native and "Hiển thị trực tiếp trên nhân vật gốc."
+		or (p.partial and "Một số khớp dùng dáng gốc." or p.dynamic and "Đã đồng bộ dáng." or "Thiếu khớp chuẩn. Hiển thị dáng tĩnh."))
+	log.Text=detail
+	local action=entry.userId and "Đã sao chép" or (shop.active(entry,p) and "Đã mặc" or "Đã tháo")
+	if p.current and p.errors[p.current] then status("Chưa phát được động tác · Giữ dáng gốc",true) return end
+	if p.emote then action="Thử emote khi đứng yên" end
+	if entry.kind=="HeadPack" and shop.active(entry,p) then
+		status("Đã đổi đầu · Chọn Dáng người để đổi thân")
+		return
+	end
+	status(action.." · "..entry.title..((not p.native and (forceStatic or not p.dynamic)) and " · Dáng tĩnh" or ""))
 end
 wearButton.Activated:Connect(function() wear(selected) end)
 saveSet.Activated:Connect(function()
-    if not preview or loading then return end
-    shop.nextSave=shop.nextSave+1
-    local name="Bộ "..shop.nextSave
-    local look=snapshot(preview,"set:"..shop.nextSave,name)
-    pinned[look.id]=look
-    status(name.." đã lưu trong Tủ đồ › Đã lưu.")
-    if tab=="picks" and shelf==2 then shop.collection() end
+	if not preview or loading then return end
+	shop.nextSave=shop.nextSave+1
+	local name="Bộ "..shop.nextSave
+	local look=snapshot(preview,"set:"..shop.nextSave,name)
+	pinned[look.id]=look
+	status(name.." đã lưu trong Tủ đồ › Đã lưu.")
+	if tab=="picks" and shelf==2 then shop.collection() end
 end)
 static.Activated:Connect(function()
-    forceStatic=not forceStatic
-    highlight(static,forceStatic)
-    static.Text=forceStatic and "Dáng tĩnh" or "Dáng tự động"
-    status(forceStatic and "Giữ dáng đứng để chụp ảnh." or "Tự chọn dáng theo nhân vật.")
+	forceStatic=not forceStatic
+	highlight(static,forceStatic)
+	static.Text=forceStatic and "Dáng tĩnh" or "Dáng tự động"
+	status(forceStatic and "Giữ dáng đứng để chụp ảnh." or "Tự chọn dáng theo nhân vật.")
 end)
 static.Text="Dáng tự động"
 function shop.collection()
-    local list=featured
-    empty.Text="Chưa có mẫu nào."
-    if shelf==2 then
-        list={}
-        for _,e in pairs(pinned) do list[#list+1]=e end
-        table.sort(list,function(a,b) return a.title<b.title end)
-        empty.Text="Chạm ☆ trên ảnh lớn để lưu bộ bạn thích trong phiên này."
-    elseif shelf==4 then
-        list={}
-        if preview then
-            if preview.source then list[#list+1]=preview.source end
-            for _,item in ipairs(preview.items) do list[#list+1]=item end
-        end
-        empty.Text="Chọn một món trong Catalog để bắt đầu phối đồ."
-        if #list>0 then selected=list[#list] end
-    elseif shelf==3 then
-        list=history
-        empty.Text="Những bộ đã mặc thử sẽ xuất hiện tại đây."
-    end
-    render(list,true)
+	local list=featured
+	empty.Text="Chưa có mẫu nào."
+	if shelf==2 then
+		list={}
+		for _,e in pairs(pinned) do list[#list+1]=e end
+		table.sort(list,function(a,b) return a.title<b.title end)
+		empty.Text="Dùng dấu trang trên ảnh để lưu bộ bạn thích trong phiên này."
+	elseif shelf==4 then
+		list={}
+		if preview then
+			if preview.source then list[#list+1]=preview.source end
+			for _,item in ipairs(preview.items) do list[#list+1]=item end
+		end
+		empty.Text="Chọn một món trong Catalog để bắt đầu phối đồ."
+		if #list>0 then selected=list[#list] end
+	elseif shelf==3 then
+		list=history
+		empty.Text="Những bộ đã mặc thử sẽ xuất hiện tại đây."
+	end
+	if #list>0 and not table.find(list,selected) then selected=list[1] end
+	render(list,true)
 end
 -- Browse the contents without replacing the catalog cursor or its scroll offset.
 do
-    local function components(entry)
-        local list,ids={},{}
-        local function append(kind,id,name)
-            local spec=shop.types[kind]
-            if not spec or not id or ids[id] then return end
-            ids[id]=true
-            list[#list+1]={assetId=id,kind=kind,id="asset:"..id,component=true,
-                title=spec[2].." · "..(name or entry.title)}
-        end
-        if entry.kind=="Animations" then
-            local fields=shop.bundleFields(entry)
-            for _,s in ipairs(shop.states) do
-                local key=s[1].."Animation"
-                append(key,fields[key])
-            end
-        else
-            local function read(rows)
-                for _,v in ipairs(rows or {}) do
-                    if (v.Type or v.type)~="UserOutfit" then
-                        append(shop.assetType(v.AssetType or v.AssetTypeId or v.assetType),v.Id or v.id,v.Name or v.name)
-                    end
-                end
-            end
-            read(entry.bundled)
-            if #list==0 then
-                local details=game:GetService("AvatarEditorService"):GetItemDetailsAsync(
-                    entry.bundleId or entry.id,Enum.AvatarItemType.Bundle)
-                read(details.BundledItems or details.bundledItems)
-            end
-        end
-        return list
-    end
-    shop.splitButton.Activated:Connect(function()
-        if closing or tab~="catalog" or loading then return end
-        if shop.split then
-            local previous=shop.split
-            shop.split=nil
-            selected=previous.entry
-            render(results,true)
-            grid.CanvasPosition=Vector2.new(0,previous.scroll)
-            draw()
-            status("Đã trở lại Catalog.")
-            return
-        end
-        if selected.assetId then shop.recommend() return end
-        local from,token=selected,request
-        if not from.bundleId and type(from.id)~="number" then return end
-        status("Đang đọc các món trong bộ…")
-        local ok,list=pcall(components,from)
-        if closing or token~=request or selected~=from or tab~="catalog" or shop.split then return end
-        if not ok then issue("Tách bộ",list) return end
-        if #list==0 then status("Roblox chưa trả về các món có thể thử riêng.",true) return end
-        shop.split={entry=from,scroll=grid.CanvasPosition.Y}
-        selected=list[1]
-        render(list,true)
-        status(#list.." món · Chọn từng món để phối")
-    end)
+	local function components(entry)
+		local list,ids={},{}
+		local function append(kind,id,name)
+			local spec=shop.types[kind]
+			if not spec or not id or ids[id] then return end
+			ids[id]=true
+			list[#list+1]={assetId=id,kind=kind,id="asset:"..id,component=true,
+				title=spec[2].." · "..(name or entry.title)}
+		end
+		if entry.kind=="Animations" then
+			local fields=shop.bundleFields(entry)
+			for _,s in ipairs(shop.states) do
+				local key=s[1].."Animation"
+				append(key,fields[key])
+			end
+		else
+			local function read(rows)
+				for _,v in ipairs(rows or {}) do
+					if (v.Type or v.type)~="UserOutfit" then
+						append(shop.assetType(v.AssetType or v.AssetTypeId or v.assetType),v.Id or v.id,v.Name or v.name)
+					end
+				end
+			end
+			read(entry.bundled)
+			if #list==0 then
+				local details=game:GetService("AvatarEditorService"):GetItemDetailsAsync(
+					entry.bundleId or entry.id,Enum.AvatarItemType.Bundle)
+				read(details.BundledItems or details.bundledItems)
+			end
+		end
+		return list
+	end
+	shop.splitButton.Activated:Connect(function()
+		if closing or tab~="catalog" or loading then return end
+		if shop.split then
+			local previous=shop.split
+			shop.split=nil
+			selected=previous.entry
+			render(results,true)
+			grid.CanvasPosition=Vector2.new(0,previous.scroll)
+			draw()
+			status("Đã trở lại Catalog.")
+			return
+		end
+		if selected.assetId then shop.recommend() return end
+		local from,token=selected,request
+		if not from.bundleId and type(from.id)~="number" then return end
+		status("Đang đọc các món trong bộ…")
+		local ok,list=pcall(components,from)
+		if closing or token~=request or selected~=from or tab~="catalog" or shop.split then return end
+		if not ok then issue("Tách bộ",list) return end
+		if #list==0 then status("Roblox chưa trả về các món có thể thử riêng.",true) return end
+		shop.split={entry=from,scroll=grid.CanvasPosition.Y}
+		selected=list[1]
+		render(list,true)
+		status(#list.." món · Chọn từng món để phối")
+	end)
 end
 
 local function markFilters()
-    strip.Visible=tab=="catalog"
-    gridH=shop.gridHeight-(strip.Visible and 38 or 0)
-    place(grid,0,strip.Visible and 81 or 43,shop.width,gridH)
-    for i,b in ipairs(shop.buttons) do highlight(b,shop.group==i) end
-    for i,b in pairs(shop.quick) do highlight(b,shop.group==i) end
-    highlight(shop.off,shop.includeOff)
-    highlight(shop.localOnly,shop.offlineMode)
-    shop.off.Text=shop.includeOff and "✓ Đồ ngừng bán" or "Đồ ngừng bán"
-    shop.localOnly.Text=shop.offlineMode and "✓ Có sẵn" or "Có sẵn"
-    local current=shop.groups[shop.group][1]
-    sortButton.Text=(shop.offlineMode and "Có sẵn" or (shop.group==1 and "Bộ lọc" or current)).."  ▾"
-    sortButton.TextSize=#current>14 and 11 or 13
-    for i,b in ipairs(filters) do highlight(b,i==category) end
-    for i,b in ipairs(shelves) do
-        b.Visible=tab=="picks"
-        highlight(b,i==shelf)
-    end
+	strip.Visible=tab=="catalog"
+	gridH=shop.gridHeight-(strip.Visible and 42 or 0)
+	place(grid,0,strip.Visible and 88 or 46,shop.width,gridH)
+	for i,b in ipairs(shop.buttons) do highlight(b,shop.group==i) end
+	for i,b in pairs(shop.quick) do highlight(b,shop.group==i) end
+	highlight(shop.off,shop.includeOff)
+	highlight(shop.localOnly,shop.offlineMode)
+	shop.off.Text="Đồ ngừng bán"
+	shop.localOnly.Text="Kho dự phòng"
+	local current=shop.groups[shop.group][1]
+	sortButton.Text="     "..(shop.offlineMode and "Có sẵn" or (shop.group==1 and "Bộ lọc" or current))
+	sortButton.TextSize=(utf8.len(current) or 0)>9 and 11 or 13
+	for i,b in ipairs(filters) do highlight(b,i==category) end
+	for i,b in ipairs(shelves) do
+		b.Visible=tab=="picks"
+		highlight(b,i==shelf)
+	end
 end
 local function addRows(rows,direct,destination,existing)
-    local results,seen=destination or results,existing or seen
-    for _,item in ipairs(rows) do
-        local id=tonumber(item.Id or item.id)
-        local price=tonumber(item.Price or item.price or item.LowestPrice or item.lowestPrice)
-        local priceStatus=item.PriceStatus or item.priceStatus
-        if priceStatus=="Free" then price=0 end
-        local product=tostring(item.ItemType or item.itemType or ""):match("([%w]+)$")
-        local raw=item.BundleType or item.bundleType
-        local body=shop.bundleTypes[tonumber(tostring(raw))] or tostring(raw):match("([%w]+)$")
-        if body=="AvatarAnimations" then body="Animations" end
-        local kind=shop.assetType(item.AssetType or item.AssetTypeId or item.assetType)
-        local parts=item.BundledItems or item.bundledItems or item.Items
-        local e
-        local unavailable=priceStatus=="Off Sale" or priceStatus=="OffSale"
-        local allowed=direct or ((not unavailable or shop.includeOff)
-            and (shop.group~=32 or price==0))
-        if id and id>0 and allowed then
-            if product=="Bundle" then
-                if body=="BodyParts" or body=="DynamicHeadAvatar" then
-                    e={id=id,bundled=parts}
-                    for _,v in ipairs(parts or {}) do
-                        if (v.Type or v.type)=="UserOutfit" then e.outfit=v.Id or v.id end
-                    end
-                elseif body=="Shoes" or body=="Animations" or body=="DynamicHead" then
-                    e={id=body:lower()..":"..id,kind=body=="DynamicHead" and "HeadPack" or body,
-                        bundleId=id,bundled=parts}
-                end
-            elseif product=="Asset" and kind and shop.types[kind] then
-                e={id="asset:"..id,assetId=id,kind=kind}
-            end
-        end
-        if e and not seen[e.id] then
-            if e.bundled then
-                -- Drop unused nested metadata before retaining long catalog feeds.
-                local compact={}
-                for _,v in ipairs(e.bundled) do
-                    local code=v.AssetType or v.assetType or v.AssetTypeId
-                    if code and (v.Type or v.type)~="UserOutfit" then
-                        compact[#compact+1]={Id=v.Id or v.id,AssetType=code,Name=v.Name or v.name}
-                    end
-                end
-                e.bundled=compact
-            end
-            seen[e.id]=true
-            e.title=item.Name or item.name or tostring(id)
-            e.price=price
-            e.offSale=unavailable
-            results[#results+1]=e
-        end
-    end
+	local results,seen=destination or results,existing or seen
+	for _,item in ipairs(rows) do
+		local id=tonumber(item.Id or item.id)
+		local price=tonumber(item.Price or item.price or item.LowestPrice or item.lowestPrice)
+		local priceStatus=item.PriceStatus or item.priceStatus
+		if priceStatus=="Free" then price=0 end
+		local product=tostring(item.ItemType or item.itemType or ""):match("([%w]+)$")
+		local raw=item.BundleType or item.bundleType
+		local body=shop.bundleTypes[tonumber(tostring(raw))] or tostring(raw):match("([%w]+)$")
+		if body=="AvatarAnimations" then body="Animations" end
+		local kind=shop.assetType(item.AssetType or item.AssetTypeId or item.assetType)
+		local parts=item.BundledItems or item.bundledItems or item.Items
+		local e
+		local unavailable=priceStatus=="Off Sale" or priceStatus=="OffSale"
+		local allowed=direct or ((not unavailable or shop.includeOff)
+			and (shop.group~=32 or price==0))
+		if id and id>0 and allowed then
+			if product=="Bundle" then
+				if body=="BodyParts" or body=="DynamicHeadAvatar" then
+					if shop.group==48 and not direct then
+						e={id="shape:"..id,bundleId=id,kind="Shape",bundled=parts}
+					else
+						e={id=id,bundled=parts}
+					end
+					for _,v in ipairs(parts or {}) do
+						if (v.Type or v.type)=="UserOutfit" then e.outfit=e.outfit or v.Id or v.id end
+					end
+				elseif body=="Shoes" or body=="Animations" or body=="DynamicHead" then
+					e={id=body:lower()..":"..id,kind=body=="DynamicHead" and "HeadPack" or body,
+						bundleId=id,bundled=parts}
+				end
+			elseif product=="Asset" and kind and shop.types[kind] then
+				e={id="asset:"..id,assetId=id,kind=kind}
+			end
+		end
+		if e and not seen[e.id] then
+			if e.bundled then
+				-- Drop unused nested metadata before retaining long catalog feeds.
+				local compact={}
+				for _,v in ipairs(e.bundled) do
+					local code=v.AssetType or v.assetType or v.AssetTypeId
+					if code and (v.Type or v.type)~="UserOutfit" then
+						compact[#compact+1]={Id=v.Id or v.id,AssetType=code,Name=v.Name or v.name}
+					end
+				end
+				e.bundled=compact
+			end
+			seen[e.id]=true
+			e.title=item.Name or item.name or tostring(id)
+			e.price=price
+			e.offSale=unavailable
+			results[#results+1]=e
+		end
+	end
 end
 function shop.direct(word)
-    return word:match("^@[%w_]+$") or word:match("^%d+$") or word:match("^outfit:%d+$")
-        or word:match("^bundle:%d+$") or word:match("^asset:%d+$")
-        or word:match("roblox%.com/catalog/%d+") or word:match("roblox%.com/bundles/%d+")
-        or word:match("roblox%.com/users/%d+") or word:match("roblox%.com/outfits/%d+")
+	return word:match("^@[%w_]+$") or word:match("^%d+$") or word:match("^outfit:%d+$")
+		or word:match("^bundle:%d+$") or word:match("^asset:%d+$")
+		or word:match("roblox%.com/catalog/%d+") or word:match("roblox%.com/bundles/%d+")
+		or word:match("roblox%.com/users/%d+") or word:match("roblox%.com/outfits/%d+")
 end
 function shop.lookup(word)
-    if not shop.direct(word) then return nil end
-    local user=word:match("^@([%w_]+)$")
-    local account=tonumber(word:match("roblox%.com/users/(%d+)"))
-    if user then account=Players:GetUserIdFromNameAsync(user) end
-    if account then
-        return {entry={id="account:"..account,account=account,title=user and "@"..user or "Avatar #"..account}}
-    end
-    local outfit=tonumber(word:match("^outfit:(%d+)$") or word:match("roblox%.com/outfits/(%d+)"))
-    if outfit then
-        return {entry={id="outfit:"..outfit,outfit=outfit,directOutfit=true,title="Bộ #"..outfit}}
-    end
-    local bundle=word:match("^bundle:(%d+)$") or word:match("roblox%.com/bundles/(%d+)")
-    local id=tonumber(bundle or word:match("roblox%.com/catalog/(%d+)") or word:match("(%d+)$"))
-    local editor=game:GetService("AvatarEditorService")
-    local function details(kind)
-        local row=editor:GetItemDetailsAsync(id,Enum.AvatarItemType[kind])
-        assert(row,"Không tìm thấy ID")
-        return row
-    end
-    if not bundle and word:match("^%d+$") then
-        local ok,row=pcall(details,"Asset")
-        if ok and shop.types[shop.assetType(row.AssetType or row.AssetTypeId)] then return row end
-        return details("Bundle")
-    end
-    return details(bundle and "Bundle" or "Asset")
+	if not shop.direct(word) then return nil end
+	local user=word:match("^@([%w_]+)$")
+	local account=tonumber(word:match("roblox%.com/users/(%d+)"))
+	if user then account=Players:GetUserIdFromNameAsync(user) end
+	if account then
+		return {entry={id="account:"..account,account=account,title=user and "@"..user or "Avatar #"..account}}
+	end
+	local outfit=tonumber(word:match("^outfit:(%d+)$") or word:match("roblox%.com/outfits/(%d+)"))
+	if outfit then
+		return {entry={id="outfit:"..outfit,outfit=outfit,directOutfit=true,title="Bộ #"..outfit}}
+	end
+	local bundle=word:match("^bundle:(%d+)$") or word:match("roblox%.com/bundles/(%d+)")
+	local id=tonumber(bundle or word:match("roblox%.com/catalog/(%d+)") or word:match("(%d+)$"))
+	local editor=game:GetService("AvatarEditorService")
+	local function details(kind)
+		local row=editor:GetItemDetailsAsync(id,Enum.AvatarItemType[kind])
+		assert(row,"Không tìm thấy ID")
+		return row
+	end
+	if not bundle and word:match("^%d+$") then
+		local ok,row=pcall(details,"Asset")
+		if ok and shop.types[shop.assetType(row.AssetType or row.AssetTypeId)] then return row end
+		return details("Bundle")
+	end
+	return details(bundle and "Bundle" or "Asset")
 end
 -- Recommendations are a temporary sub-list. Preserve the search cursor and
 -- scroll offset so returning to a long list never re-requests earlier pages.
 function shop.recommend()
-    menu.Visible=false
-    if tab~="catalog" or closing then return end
-    if shop.split then status("Bấm Trở lại trước khi tìm gợi ý khác.") return end
-    local entry,token=selected,request
-    if not (entry.assetId or entry.bundleId or type(entry.id)=="number") then
-        status("Chọn một món hoặc một bộ từ Catalog trước.",true)
-        return
-    end
-    local list,known={},{[entry.id]=true}
-    status("Đang tìm món tương tự…")
-    local ok,err=pcall(function()
-        local api=game:GetService("AvatarEditorService")
-        local rows={}
-        if entry.assetId then
-            for _,v in ipairs(api:GetRecommendedAssetsAsync(Enum.AvatarAssetType[entry.kind],entry.assetId)) do
-                local item,product=v.Item or v,v.Product or {}
-                rows[#rows+1]={ItemType="Asset",Id=item.AssetId or item.Id,Name=item.Name,
-                    AssetType=item.AssetType or item.AssetTypeId or entry.kind,
-                    Price=product.IsFree and 0 or item.Price or product.PriceInRobux,
-                    PriceStatus=product.IsForSale==false and "OffSale" or nil}
-            end
-        else
-            for _,v in ipairs(api:GetRecommendedBundlesAsync(entry.bundleId or entry.id)) do
-                local product=v.Product or {}
-                rows[#rows+1]={ItemType="Bundle",Id=v.Id,Name=v.Name,BundleType=v.BundleType,
-                    BundledItems=v.Items,Price=product.PriceInRobux,
-                    PriceStatus=product.IsForSale==false and "OffSale" or nil}
-            end
-        end
-        addRows(rows,false,list,known)
-    end)
-    if token~=request or closing or selected~=entry or tab~="catalog" or shop.split then return end
-    if not ok then issue("Gợi ý",err) return end
-    if #list==0 then status("Roblox chưa gợi ý thêm cho món này.") return end
-    shop.split={entry=entry,scroll=grid.CanvasPosition.Y}
-    selected=list[1]
-    render(list,true)
-    status(#list.." gợi ý từ Roblox")
+	menu.Visible=false
+	if tab~="catalog" or closing then return end
+	if shop.split then status("Bấm Trở lại trước khi tìm gợi ý khác.") return end
+	local entry,token=selected,request
+	if not (entry.assetId or entry.bundleId or type(entry.id)=="number") then
+		status("Chọn một món hoặc một bộ từ Catalog trước.",true)
+		return
+	end
+	local list,known={},{[entry.id]=true}
+	status("Đang tìm món tương tự…")
+	local ok,err=pcall(function()
+		local api=game:GetService("AvatarEditorService")
+		local rows={}
+		if entry.assetId then
+			for _,v in ipairs(api:GetRecommendedAssetsAsync(Enum.AvatarAssetType[entry.kind],entry.assetId)) do
+				local item,product=v.Item or v,v.Product or {}
+				rows[#rows+1]={ItemType="Asset",Id=item.AssetId or item.Id,Name=item.Name,
+					AssetType=item.AssetType or item.AssetTypeId or entry.kind,
+					Price=product.IsFree and 0 or item.Price or product.PriceInRobux,
+					PriceStatus=product.IsForSale==false and "OffSale" or nil}
+			end
+		else
+			for _,v in ipairs(api:GetRecommendedBundlesAsync(entry.bundleId or entry.id)) do
+				local product=v.Product or {}
+				rows[#rows+1]={ItemType="Bundle",Id=v.Id,Name=v.Name,BundleType=v.BundleType,
+					BundledItems=v.Items,Price=product.PriceInRobux,
+					PriceStatus=product.IsForSale==false and "OffSale" or nil}
+			end
+		end
+		addRows(rows,false,list,known)
+	end)
+	if token~=request or closing or selected~=entry or tab~="catalog" or shop.split then return end
+	if not ok then issue("Gợi ý",err) return end
+	if #list==0 then status("Roblox chưa gợi ý thêm cho món này.") return end
+	shop.split={entry=entry,scroll=grid.CanvasPosition.Y}
+	selected=list[1]
+	render(list,true)
+	status(#list.." gợi ý từ Roblox")
 end
 shop.related.Activated:Connect(shop.recommend)
 -- Compact public metadata only. Decode bundle members only on the requested
@@ -3248,351 +3542,350 @@ a65|138019882538107|70|3367|20403||White Fuzzy Winter Gloves
 a69|87371802535785|65|2528|20698||Emo Mini Black Shorts
 ]==]
 function shop.localPages(group,word,sort)
-    local info=shop.groups[group]
-    local allowed={}
-    for key=2,3 do
-        for name in (info[key] or ""):gmatch("%S+") do
-            allowed[(key==2 and "a" or "b")..name]=true
-        end
-    end
-    local terms={}
-    local q=word:lower()
-    for term in q:gmatch("%S+") do
-        -- The category already expresses these generic clothing words.
-        if not ((group==3 and term=="shirt") or (group==4 and term=="pants")
-            or (group==8 and term=="hair") or (group==7 and term=="shoes")) then
-            terms[#terms+1]=term
-        end
-    end
-    local matches={}
-    local function match(name)
-        if #terms==0 then return true end
-        local lower=name:lower()
-        for _,term in ipairs(terms) do if not lower:find(term,1,true) then return false end end
-        return true
-    end
-    for kind,num,id,price,likes,created,parts,title in shop.index:gmatch("([ab])(%d+)|(%d+)|(%d+)|(%d+)|(%d+)|([^|]*)|([^\n]+)") do
-        local typeId=tonumber(num)
-        local name=kind=="a" and shop.numeric[typeId] or shop.bundleTypes[typeId]
-        if name and (group==1 or (group==32 and price=="0") or allowed[kind..name]) and match(title) then
-            matches[#matches+1]={kind,typeId,tonumber(id),tonumber(price),tonumber(likes),tonumber(created),parts,title}
-        end
-    end
-    local column=({[3]=6,[4]=4,[5]=5,[6]=4})[sort]
-    if column then
-        table.sort(matches,function(a,b)
-            if a[column]==b[column] then return a[3]<b[3] end
-            if sort==4 then return a[column]<b[column] end
-            return a[column]>b[column]
-        end)
-    end
-    local feed={first=1,IsFinished=#matches<=60,total=#matches}
-    function feed:AdvanceToNextPageAsync()
-        self.first=self.first+60
-        self.IsFinished=self.first+59>=#matches
-    end
-    function feed:GetCurrentPage()
-        local rows={}
-        for i=self.first,math.min(self.first+59,#matches) do
-            local v=matches[i]
-            local row={Id=v[3],Price=v[4],Name=v[8]}
-            if v[1]=="a" then
-                row.ItemType="Asset"
-                row.AssetType=v[2]
-            else
-                row.ItemType="Bundle"
-                row.BundleType=v[2]
-                row.BundledItems={}
-                for code,item in v[7]:gmatch("(%d+):(%d+)") do
-                    table.insert(row.BundledItems,{Type=code=="0" and "UserOutfit" or "Asset",
-                        AssetType=tonumber(code),Id=tonumber(item)})
-                end
-            end
-            rows[#rows+1]=row
-        end
-        return rows
-    end
-    return feed
+	local info=shop.groups[group]
+	local allowed={}
+	for key=2,3 do
+		for name in (info[key] or ""):gmatch("%S+") do
+			allowed[(key==2 and "a" or "b")..name]=true
+		end
+	end
+	local terms={}
+	local q=word:lower()
+	for term in q:gmatch("%S+") do
+		-- The category already expresses these generic clothing words.
+		if not ((group==3 and term=="shirt") or (group==4 and term=="pants")
+			or (group==8 and term=="hair") or (group==7 and term=="shoes")) then
+			terms[#terms+1]=term
+		end
+	end
+	local matches={}
+	local function match(name)
+		if #terms==0 then return true end
+		local lower=name:lower()
+		for _,term in ipairs(terms) do if not lower:find(term,1,true) then return false end end
+		return true
+	end
+	for kind,num,id,price,likes,created,parts,title in shop.index:gmatch("([ab])(%d+)|(%d+)|(%d+)|(%d+)|(%d+)|([^|]*)|([^\n]+)") do
+		local typeId=tonumber(num)
+		local name=kind=="a" and shop.numeric[typeId] or shop.bundleTypes[typeId]
+		if name and (group==1 or (group==32 and price=="0") or allowed[kind..name]) and match(title) then
+			matches[#matches+1]={kind,typeId,tonumber(id),tonumber(price),tonumber(likes),tonumber(created),parts,title}
+		end
+	end
+	local column=({[3]=6,[4]=4,[5]=5,[6]=4})[sort]
+	if column then
+		table.sort(matches,function(a,b)
+			if a[column]==b[column] then return a[3]<b[3] end
+			if sort==4 then return a[column]<b[column] end
+			return a[column]>b[column]
+		end)
+	end
+	local feed={first=1,IsFinished=#matches<=60,total=#matches}
+	function feed:AdvanceToNextPageAsync()
+		self.first=self.first+60
+		self.IsFinished=self.first+59>=#matches
+	end
+	function feed:GetCurrentPage()
+		local rows={}
+		for i=self.first,math.min(self.first+59,#matches) do
+			local v=matches[i]
+			local row={Id=v[3],Price=v[4],Name=v[8]}
+			if v[1]=="a" then
+				row.ItemType="Asset"
+				row.AssetType=v[2]
+			else
+				row.ItemType="Bundle"
+				row.BundleType=v[2]
+				row.BundledItems={}
+				for code,item in v[7]:gmatch("(%d+):(%d+)") do
+					table.insert(row.BundledItems,{Type=code=="0" and "UserOutfit" or "Asset",
+						AssetType=tonumber(code),Id=tonumber(item)})
+				end
+			end
+			rows[#rows+1]=row
+		end
+		return rows
+	end
+	return feed
 end
 function shop.params(filter,word,group)
-    local params=CatalogSearchParams.new()
-    local info=shop.groups[group]
-    for key,enum in ipairs({Enum.AvatarAssetType,Enum.BundleType}) do
-        local names=info[key+1]
-        if names then
-            local choices={}
-            for name in names:gmatch("%S+") do
-                local ok,v=pcall(function() return enum[name] end)
-                if ok and v then choices[#choices+1]=v end
-            end
-            if #choices>0 then
-                if key==1 then params.AssetTypes=choices else params.BundleTypes=choices end
-            elseif not (info[2] and info[3]) then
-                error("Phiên bản Roblox chưa hỗ trợ "..info[1])
-            end
-        end
-    end
-    if group==32 then params.MaxPrice=0 end
-    local creator,term=word:match("^by:([^|]+)|?(.*)$")
-    if creator then params.CreatorName=creator word=term end
-    params.IncludeOffSale=shop.includeOff==true
-    params.SearchKeyword=word
-    params.Limit=60
-    params.SortType=({Enum.CatalogSortType.Relevance,Enum.CatalogSortType.Bestselling,
-        Enum.CatalogSortType.RecentlyCreated,Enum.CatalogSortType.PriceLowToHigh,
-        Enum.CatalogSortType.MostFavorited,Enum.CatalogSortType.PriceHighToLow})[filter]
-    return params
+	local params=CatalogSearchParams.new()
+	local info=shop.groups[group]
+	for key,enum in ipairs({Enum.AvatarAssetType,Enum.BundleType}) do
+		local names=info[key+1]
+		if names then
+			local choices={}
+			for name in names:gmatch("%S+") do
+				local ok,v=pcall(function() return enum[name] end)
+				if ok and v then choices[#choices+1]=v end
+			end
+			if #choices>0 then
+				if key==1 then params.AssetTypes=choices else params.BundleTypes=choices end
+			elseif not (info[2] and info[3]) then
+				error("Phiên bản Roblox chưa hỗ trợ "..info[1])
+			end
+		end
+	end
+	if group==32 then params.MaxPrice=0 end
+	local creator,term=word:match("^by:([^|]+)|?(.*)$")
+	if creator then params.CreatorName=creator word=term end
+	params.IncludeOffSale=shop.includeOff==true
+	params.SearchKeyword=word
+	params.Limit=60
+	params.SortType=({Enum.CatalogSortType.Relevance,Enum.CatalogSortType.Bestselling,
+		Enum.CatalogSortType.RecentlyCreated,Enum.CatalogSortType.PriceLowToHigh,
+		Enum.CatalogSortType.MostFavorited,Enum.CatalogSortType.PriceHighToLow})[filter]
+	return params
 end
 local function beginFeed()
-    shop.split=nil
-    shop.localResults=false
-    request=request+1
-    busy,failed,pages=false,false,nil
-    results,seen={},{}
-    empty.Text="Đang tải avatar…"
-    render(results,true)
+	shop.split=nil
+	shop.localResults=false
+	request=request+1
+	busy,failed,pages=false,false,nil
+	results,seen={},{}
+	empty.Text="Đang tải avatar…"
+	render(results,true)
 end
 fetch=function(advance)
-    if closing or busy then return end
-    if advance and (not pages or pages.IsFinished) then return end
-    local token=request
-    local filter,word,group=category,shop.keyword or query,shop.group
-    local page=pages
-    local localResults=shop.localResults
-    busy=true
-    failed=false
-    draw()
-    if #results==0 then empty.Text="Đang tải avatar…" end
-    local ok,err=pcall(function()
-        if not advance then
-            local direct=shop.lookup(word)
-            if direct then
-                if closing or token~=request then return end
-                if direct.entry then results[1]=direct.entry else addRows({direct},true) end
-                pages=nil
-                return
-            end
-            if shop.offlineMode and not word:match("^by:") then
-                page=shop.localPages(group,word,filter)
-                localResults=true
-            else
-                local params=shop.params(filter,word,group)
-                local editor=game:GetService("AvatarEditorService")
-                page=editor:SearchCatalogAsync(params)
-            end
-        else
-            page:AdvanceToNextPageAsync()
-        end
-        if closing or token~=request then return end
-        pages=page
-        local oldSize=#results
-        addRows(page:GetCurrentPage())
-        -- Move past sparse result pages while keeping request bursts bounded.
-        for _=1,2 do
-            if #results>oldSize or page.IsFinished then break end
-            page:AdvanceToNextPageAsync()
-            if closing or token~=request then return end
-            addRows(page:GetCurrentPage())
-        end
-    end)
-    if closing or token~=request then return end
-    busy=false
-    failed=not ok
-    if not advance and not shop.offlineMode and not shop.direct(word) and #results==0
-        and not word:match("^by:") and not ok then
-        local fallback=shop.localPages(group,word,filter)
-        if fallback.total>0 then
-            pages=fallback
-            localResults=true
-            failed=false
-            addRows(fallback:GetCurrentPage())
-        end
-    end
-    shop.localResults=localResults
-    if tab~="catalog" or shop.split then return end
-    if #results>0 and ((not advance and scrollY()<5) or not hero.Visible) then selected=results[1] end
-    empty.Text=ok and "Chưa thấy món phù hợp. Thử từ khóa khác hoặc đổi danh mục." or "Mạng chậm. Bấm Tìm để thử lại hoặc mở Tủ đồ."
-    render(results,false)
-    if not ok then
-        issue("Catalog",err)
-        if localResults then status("Catalog bận · Bấm Tìm để thử lại")
-        elseif #results>0 then status("Catalog chưa phản hồi · Thử lại để tải tiếp") end
-    else
-        local count=localResults and (#results.."/"..pages.total.." mục dự phòng") or (#results.." kết quả")
-        if pages and pages.IsFinished and not localResults then count=count.." · Hết trang Roblox" end
-        status(count..(canLoad() and "  ·  Cuộn để xem thêm" or ""))
-    end
+	if closing or busy then return end
+	if advance and (not pages or pages.IsFinished) then return end
+	local token=request
+	local filter,word,group=category,shop.keyword or query,shop.group
+	local page=pages
+	local localResults=shop.localResults
+	busy=true
+	failed=false
+	draw()
+	if #results==0 then empty.Text="Đang tải avatar…" end
+	local ok,err=pcall(function()
+		if not advance then
+			local direct=shop.lookup(word)
+			if direct then
+				if closing or token~=request then return end
+				if direct.entry then results[1]=direct.entry else addRows({direct},true) end
+				pages=nil
+				return
+			end
+			if shop.offlineMode and not word:match("^by:") then
+				page=shop.localPages(group,word,filter)
+				localResults=true
+			else
+				local params=shop.params(filter,word,group)
+				local editor=game:GetService("AvatarEditorService")
+				page=editor:SearchCatalogAsync(params)
+			end
+		else
+			page:AdvanceToNextPageAsync()
+		end
+		if closing or token~=request then return end
+		pages=page
+		local oldSize=#results
+		addRows(page:GetCurrentPage())
+		-- Move past sparse result pages while keeping request bursts bounded.
+		for _=1,2 do
+			if #results>oldSize or page.IsFinished then break end
+			page:AdvanceToNextPageAsync()
+			if closing or token~=request then return end
+			addRows(page:GetCurrentPage())
+		end
+	end)
+	if closing or token~=request then return end
+	busy=false
+	failed=not ok
+	if not advance and not shop.offlineMode and not shop.direct(word) and #results==0
+		and not word:match("^by:") and not ok then
+		local fallback=shop.localPages(group,word,filter)
+		if fallback.total>0 then
+			pages=fallback
+			localResults=true
+			failed=false
+			addRows(fallback:GetCurrentPage())
+		end
+	end
+	shop.localResults=localResults
+	if tab~="catalog" or shop.split then return end
+	if #results>0 and ((not advance and scrollY()<5) or not hero.Visible) then selected=results[1] end
+	empty.Text=ok and "Chưa thấy món phù hợp. Thử từ khóa khác hoặc đổi danh mục." or "Mạng chậm. Bấm Tìm để thử lại hoặc mở Tủ đồ."
+	render(results,false)
+	if not ok then
+		issue("Catalog",err)
+		if localResults then status("Catalog bận · Bấm Tìm để thử lại")
+		elseif #results>0 then status("Catalog chưa phản hồi · Thử lại để tải tiếp") end
+	else
+		local count=localResults and (#results.."/"..pages.total.." mục dự phòng") or (#results.." kết quả")
+		if pages and pages.IsFinished and not localResults then count=count.." · Hết trang Roblox" end
+		status(count..(canLoad() and "  ·  Cuộn để xem thêm" or ""))
+	end
 end
 local function reload(infer)
-    if closing then return end
-    query=input.Text:match("^%s*(.-)%s*$")
-    local auto,term=shop.parse(query)
-    if shop.direct(query) or query:match("^by:") then shop.offlineMode=false end
-    if infer and auto then shop.group=auto end
-    if infer and not auto and shop.inferred then shop.group=1 end
-    if infer then shop.inferred=auto~=nil end
-    shop.keyword=term
-    if shop.quick[shop.group] then
-        local pos=shop.quick[shop.group].Position
-        local x=pos.X and pos.X.Offset or 0
-        strip.CanvasPosition=Vector2.new(math.max(0,(x-30)*scale.Scale),0)
-    end
-    markFilters()
-    beginFeed()
-    fetch(false)
+	if closing then return end
+	query=input.Text:match("^%s*(.-)%s*$")
+	local auto,term=shop.parse(query)
+	if shop.direct(query) or query:match("^by:") then shop.offlineMode=false end
+	if infer and auto then shop.group=auto end
+	if infer and not auto and shop.inferred then shop.group=1 end
+	if infer then shop.inferred=auto~=nil end
+	shop.keyword=term
+	if shop.quick[shop.group] then
+		local pos=shop.quick[shop.group].Position
+		local x=pos.X and pos.X.Offset or 0
+		strip.CanvasPosition=Vector2.new(math.max(0,(x-30)*scale.Scale),0)
+	end
+	markFilters()
+	beginFeed()
+	fetch(false)
 end
 function shop.selectGroup(n)
-    if tab~="catalog" then return end
-    menu.Visible=false
-    shop.inferred=false
-    if n~=shop.group then input.Text="" end
-    shop.group=n
-    reload(false)
+	if tab~="catalog" then return end
+	menu.Visible=false
+	shop.inferred=false
+	if n~=shop.group or shop.direct(input.Text) then input.Text="" end
+	shop.group=n
+	reload(false)
 end
 for i,button in ipairs(shop.buttons) do
-    local n=i
-    button.Activated:Connect(function() shop.selectGroup(n) end)
-    if shop.quick[n] then shop.quick[n].Activated:Connect(function() shop.selectGroup(n) end) end
+	local n=i
+	button.Activated:Connect(function() shop.selectGroup(n) end)
+	if shop.quick[n] then shop.quick[n].Activated:Connect(function() shop.selectGroup(n) end) end
 end
 shop.off.Activated:Connect(function()
-    shop.includeOff=not shop.includeOff
-    shop.offlineMode=false
-    menu.Visible=false
-    reload(false)
+	shop.includeOff=not shop.includeOff
+	shop.offlineMode=false
+	menu.Visible=false
+	reload(false)
 end)
 shop.localOnly.Activated:Connect(function()
-    shop.offlineMode=not shop.offlineMode
-    shop.includeOff=not shop.offlineMode
-    menu.Visible=false
-    reload(false)
+	shop.offlineMode=not shop.offlineMode
+	shop.includeOff=not shop.offlineMode
+	menu.Visible=false
+	reload(false)
 end)
 shop.reset.Activated:Connect(function()
-    shop.includeOff,shop.offlineMode=true,false
-    input.Text=""
-    category=1
-    shop.selectGroup(1)
+	shop.includeOff,shop.offlineMode=true,false
+	input.Text=""
+	category=1
+	shop.selectGroup(1)
 end)
 local catalogScroll=0
 local previousTab="catalog"
 local serverQuery=""
 local function studioTab(key)
-    return key=="catalog" or key=="server" or key=="picks"
+	return key=="catalog" or key=="server" or key=="picks"
 end
 updateLine=function()
-    local index=tab=="server" and 2 or (tab=="picks" and 3 or 1)
-    for i,b in ipairs(nav) do
-        b.TextColor3=i==index and ink or muted
-        b.BackgroundColor3=i==index and accent or slate
-        b.BackgroundTransparency=i==index and .2 or .65
-    end
-    local rw=layoutWidth
-    local w=(rw-16)/3
-    place(underline,(index-1)*(w+8)+w*.32,34,w*.36,2)
+	local index=tab=="server" and 2 or (tab=="picks" and 3 or 1)
+	shop.selectTab(index,layoutWidth)
+	for i,b in ipairs(nav) do
+		b.TextColor3=i==index and ink or muted
+		b.BackgroundColor3=slate
+		b.BackgroundTransparency=1
+		b.Font=i==index and Enum.Font.GothamBold or Enum.Font.Gotham
+	end
 end
 show=function(nextTab)
-    if tab=="catalog" then
-        catalogScroll=shop.split and shop.split.scroll or grid.CanvasPosition.Y
-        if shop.split then selected=shop.split.entry shop.split=nil end
-        shop.catalogSelection=selected
-    end
-    if tab=="server" then serverQuery=input.Text end
-    if studioTab(tab) then previousTab=tab end
-    tab=nextTab
-    menu.Visible=false
-    wardrobe.Visible=studioTab(tab)
-    closet.Visible=wardrobe.Visible
-    extras.Visible=not wardrobe.Visible
-    sys.Visible=tab=="system"
-    gfx.Visible=tab=="graphics"
-    section.Text=sys.Visible and "Chụp ảnh & cài đặt" or "Giảm lag"
-    highlight(settings,sys.Visible)
-    highlight(graphics,gfx.Visible)
-    markFilters()
-    updateLine()
-    shop.inspect.Visible=preview~=nil and not loading
-    saveSet.Visible=preview~=nil and not loading and wardrobe.Visible
-    message.Size=UDim2.fromOffset(shop.panelWidth-(saveSet.Visible and 230 or 140),36)
-    if not wardrobe.Visible then glass.source.Text="BHUB  10" return end
-    hero.Visible=true
-    local isServer=tab=="server"
-    playerSearch=isServer
-    input.Visible=tab~="picks"
-    search.Visible=input.Visible
-    sortButton.Visible=tab=="catalog"
-    input.Size=UDim2.fromOffset(layoutWidth-(isServer and 62 or 180),36)
-    search.Position=UDim2.fromOffset(layoutWidth-(isServer and 55 or 173),0)
-    input.PlaceholderText=isServer and "Tên hoặc @username" or "Tên, ID, @user"
-    input.Text=isServer and serverQuery or query
-    if tab=="catalog" then
-        empty.Text=busy and "Đang tải…" or "Không có kết quả. Thử từ khóa khác."
-        selected=shop.catalogSelection or results[1] or featured[1]
-        render(results,false)
-        grid.CanvasPosition=Vector2.new(0,catalogScroll)
-        draw()
-        status("Tìm tên, ID, @user hoặc outfit:ID")
-    elseif tab=="picks" then
-        shop.collection()
-        status("Bộ đã lưu và đã mặc được giữ trong phiên này.")
-    elseif isServer then
-        roster(true)
-    end
+	if tab=="catalog" then
+		catalogScroll=shop.split and shop.split.scroll or grid.CanvasPosition.Y
+		if shop.split then selected=shop.split.entry shop.split=nil end
+		shop.catalogSelection=selected
+	end
+	if tab=="server" then serverQuery=input.Text end
+	if studioTab(tab) then previousTab=tab end
+	tab=nextTab
+	menu.Visible=false
+	wardrobe.Visible=studioTab(tab)
+	closet.Visible=wardrobe.Visible
+	extras.Visible=not wardrobe.Visible
+	sys.Visible=tab=="system"
+	gfx.Visible=tab=="graphics"
+	section.Text=sys.Visible and "Chụp ảnh & cài đặt" or "Giảm lag"
+	highlight(settings,sys.Visible)
+	highlight(graphics,gfx.Visible)
+	markFilters()
+	updateLine()
+	shop.inspect.Visible=preview~=nil and not loading
+	shop.heroLayout()
+	saveSet.Visible=preview~=nil and not loading and wardrobe.Visible
+	message.Size=UDim2.fromOffset(shop.panelWidth-(saveSet.Visible and 234 or 146),40)
+	if not wardrobe.Visible then glass.source.Text="BHUB  11" return end
+	hero.Visible=true
+	local isServer=tab=="server"
+	playerSearch=isServer
+	input.Visible=tab~="picks"
+	search.Visible=input.Visible
+	sortButton.Visible=tab=="catalog"
+	shop.placeSearch(layoutWidth,isServer)
+	input.PlaceholderText=isServer and "Tên hoặc @username" or "Tên, ID, @user"
+	input.Text=isServer and serverQuery or query
+	if tab=="catalog" then
+		empty.Text=busy and "Đang tải…" or "Không có kết quả. Thử từ khóa khác."
+		selected=shop.catalogSelection or results[1] or featured[1]
+		render(results,false)
+		grid.CanvasPosition=Vector2.new(0,catalogScroll)
+		draw()
+		status("Chọn Bộ skin hoặc Dáng người để thay cơ thể.")
+	elseif tab=="picks" then
+		shop.collection()
+		status("Bộ đã lưu và đã mặc được giữ trong phiên này.")
+	elseif isServer then
+		roster(true)
+	end
 end
 back.Activated:Connect(function() show(previousTab) end)
 server.Activated:Connect(function() show("server") end)
 local function doSearch()
-    menu.Visible=false
-    if tab=="server" then roster(true) return end
-    if tab~="catalog" then return end
-    category=1
-    markFilters()
-    reload(true)
+	menu.Visible=false
+	if tab=="server" then roster(true) return end
+	if tab~="catalog" then return end
+	category=1
+	markFilters()
+	reload(true)
 end
 sortButton.Activated:Connect(function() menu.Visible=not menu.Visible end)
 for i,button in ipairs(filters) do
-    local n=i
-    button.Activated:Connect(function()
-        menu.Visible=false
-        if tab~="catalog" then return end
-        category=n
-        markFilters()
-        reload()
-    end)
+	local n=i
+	button.Activated:Connect(function()
+		menu.Visible=false
+		if tab~="catalog" then return end
+		category=n
+		markFilters()
+		reload()
+	end)
 end
 for i,button in ipairs(shelves) do
-    local n=i
-    button.Activated:Connect(function()
-        shelf=n
-        markFilters()
-        shop.collection()
-    end)
+	local n=i
+	button.Activated:Connect(function()
+		shelf=n
+		markFilters()
+		shop.collection()
+	end)
 end
 favorite.Activated:Connect(function()
-    if pinned[selected.id] then
-        pinned[selected.id]=nil
-        status("Đã bỏ lưu "..selected.title)
-    else
-        pinned[selected.id]=(preview and preview.entry.id==selected.id) and preview.entry or selected
-        status("Đã lưu vào Tủ đồ trong phiên này.")
-    end
-    if tab=="picks" and shelf==2 then shop.collection() else refresh() end
+	if pinned[selected.id] then
+		pinned[selected.id]=nil
+		status("Đã bỏ lưu "..selected.title)
+	else
+		pinned[selected.id]=(preview and preview.entry.id==selected.id) and preview.entry or selected
+		status("Đã lưu vào Tủ đồ trong phiên này.")
+	end
+	if tab=="picks" and shelf==2 then shop.collection() else refresh() end
 end)
 local lastY=0
 grid:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-    if drawing or closing or not closet.Visible then return end
-    local y=scrollY()
-    local down=y>lastY
-    lastY=y
-    if lastRow~=math.max(0,math.floor(y/rowH)-1) then draw() end
-    if down and y>10 and tab=="catalog" and not busy and not failed and canLoad()
-       and y+gridH>=math.ceil(#visible/columns)*rowH-70 then
-        fetch(true)
-    end
+	if drawing or closing or not closet.Visible then return end
+	local y=scrollY()
+	local down=y>lastY
+	lastY=y
+	if lastRow~=math.max(0,math.floor(y/rowH)-1) then draw() end
+	if down and y>10 and tab=="catalog" and not busy and not failed and canLoad()
+	   and y+gridH>=math.ceil(#visible/columns)*rowH-70 then
+		fetch(true)
+	end
 end)
 local function fold()
-    shop.closeRoom()
-    menu.Visible=false
-    panel.Visible=false
-    opener.Visible=true
+	shop.closeRoom()
+	menu.Visible=false
+	panel.Visible=false
+	opener.Visible=true
 end
 hide.Activated:Connect(fold)
 picks.Activated:Connect(function() show("picks") end)
@@ -3605,232 +3898,233 @@ input.FocusLost:Connect(function(enter) if enter then doSearch() end end)
 undo.Activated:Connect(function() clearPreview() status("Đã về nhân vật gốc.") end)
 local duration=10
 timer.Activated:Connect(function()
-    duration=duration==10 and 20 or (duration==20 and 5 or 10)
-    timer.Text="Ẩn trong "..duration.."s"
-    photo.Text="Ẩn menu để chụp ảnh"
+	duration=duration==10 and 20 or (duration==20 and 5 or 10)
+	timer.Text="Ẩn trong "..duration.."s"
+	photo.Text="Ẩn menu để chụp ảnh"
 end)
 photo.Activated:Connect(function()
-    if closing then return end
-    fold()
-    gui.Enabled=false
-    task.delay(duration,function() if not closing then gui.Enabled=true end end)
+	if closing then return end
+	fold()
+	gui.Enabled=false
+	task.delay(duration,function() if not closing then gui.Enabled=true end end)
 end)
 local respawn=player.CharacterRemoving:Connect(function()
-    local old=resumeLook
-    if preview then
-        old=snapshot(preview,preview.entry.id,preview.entry.title)
-        old.transient=true
-    end
-    clearPreview()
-    resumeLook=old
-    if old then status("Sẽ mặc lại khi hồi sinh.") end
+	local old=resumeLook
+	if preview then
+		old=snapshot(preview,preview.entry.id,preview.entry.title)
+		old.transient=true
+	end
+	clearPreview()
+	resumeLook=old
+	if old then status("Sẽ mặc lại khi hồi sinh.") end
 end)
 local returned=player.CharacterAdded:Connect(function(char)
-    local old=resumeLook
-    if not old or closing then return end
-    local token=wearID
-    task.defer(function()
-        if not char:WaitForChild("Humanoid",8) or not char:WaitForChild("HumanoidRootPart",8) then
-            if token==wearID and not closing then status("Chưa thể mặc lại trên nhân vật này.",true) end
-            return
-        end
-        if closing or token~=wearID or char~=player.Character or resumeLook~=old then return end
-        wear(old)
-    end)
+	local old=resumeLook
+	if not old or closing then return end
+	local token=wearID
+	task.defer(function()
+		if not char:WaitForChild("Humanoid",8) or not char:WaitForChild("HumanoidRootPart",8) then
+			if token==wearID and not closing then status("Chưa thể mặc lại trên nhân vật này.",true) end
+			return
+		end
+		if closing or token~=wearID or char~=player.Character or resumeLook~=old then return end
+		wear(old)
+	end)
 end)
 show("catalog")
 beginFeed()
 status("Chọn một bộ hoặc bấm Chọn giúp.")
 task.defer(function() if not closing and not pages and not busy then fetch(false) end end)
 local function configureGraphics()
-    -- One property per instance. Never touch collisions, terrain geometry, avatars or materials.
-    local off={"Enabled",false}
-    local rules={
-        Lighting={"GlobalShadows",false}, Terrain={"WaterReflectance",0},
-        PointLight={"Shadows",false},SpotLight={"Shadows",false},SurfaceLight={"Shadows",false},
-        ParticleEmitter=off,Fire=off,Smoke=off,Sparkles=off,Trail=off,Clouds=off,
-        SunRaysEffect=off,DepthOfFieldEffect=off,BloomEffect=off,BlurEffect=off,
-        Texture={"Transparency",1}
-    }
-    local foliage={"LocalTransparencyModifier",1}
-    local names={grass=true,leaves=true,foliage=true,fern=true,shrub=true,bush=true,
-        pebble=true,pebbles=true,flowers=true,weed=true,grasspatch=true}
-    local function ruleFor(obj)
-        local rule=rules[obj.ClassName]
-        if rule then
-            local group=(rule==off or obj.ClassName=="Terrain") and 2 or (rule[1]=="Transparency" and 3 or 1)
-            if options[group].on then return rule end
-            return nil
-        end
-        if not options[3].on then return nil end
-        if (obj.ClassName=="MeshPart" or obj.ClassName=="Part") and obj.Anchored
-           and not obj.CanCollide and obj.Transparency<1 and obj.Size.Magnitude<16
-           and names[string.lower(obj.Name)] and not obj:FindFirstAncestorOfClass("Accessory") then
-            local model=obj:FindFirstAncestorOfClass("Model")
-            if not (model and model:FindFirstChildOfClass("Humanoid")) then return foliage end
-        end
-    end
-    local saved,events,queue,first,last={},{},{},1,0
-    local active,scan,restoreCursor,worker,restart
-    local count,frames,seconds,fps=0,0,0,"-"
-    local function label()
-        if active then
-            toggle.Text=scan and "Đang quét  ·  Chạm để tắt" or "Tắt giảm tải"
-        elseif count>0 then
-            toggle.Text=restart and "Đang áp dụng lựa chọn…" or "Đang khôi phục…"
-        else
-            toggle.Text="Bật giảm tải"
-        end
-        badge.Text=fps.." FPS"
-        section.Text=gfx.Visible and ("Giảm lag · "..fps.." FPS") or "Chụp ảnh & cài đặt"
-        stats.Text=count.." hiệu ứng và chi tiết đã giảm"
-        badge.TextColor3=type(fps)=="number" and fps<30 and red or mint
-        highlight(toggle,active)
-    end
-    local function apply(obj)
-        if saved[obj]~=nil or not obj.Parent then return end
-        local r=ruleFor(obj)
-        if not r then return end
-        local node=obj.Parent
-        while node and node~=workspace and node~=lighting and typeof(node)=="Instance" do
-            if node:IsA("Accessory") or (node:IsA("Model") and node:FindFirstChildOfClass("Humanoid")) then return end
-            node=node.Parent
-        end
-        if player.Character and obj:IsDescendantOf(player.Character) then return end
-        if obj~=lighting and not obj:IsDescendantOf(workspace) and not obj:IsDescendantOf(lighting) then return end
-        local old=obj[r[1]]
-        if old==nil or old==r[2] then return end
-        obj[r[1]]=r[2]
-        saved[obj]=old
-        count=count+1
-    end
-    local function restore(obj)
-        local old=saved[obj]
-        if old==nil then return end
-        saved[obj]=nil
-        count=count-1
-        local r=rules[obj.ClassName] or foliage
-        if obj[r[1]]==r[2] then obj[r[1]]=old end
-    end
-    local function walk(root)
-        local stack={{root}}
-        while #stack>0 do
-            local group=stack[#stack]
-            local obj=group[#group]
-            group[#group]=nil
-            if #group==0 then stack[#stack]=nil end
-            pcall(apply,obj)
-            local children=obj:GetChildren()
-            if #children>0 then stack[#stack+1]=children end
-            coroutine.yield()
-        end
-    end
-    local function added(obj)
-        if not active then return end
-        local class=obj.ClassName
-        if not rules[class] and not ((class=="MeshPart" or class=="Part") and names[string.lower(obj.Name)]) then return end
-        if last-first>=4095 then return end
-        last=last+1
-        queue[last]=obj
-    end
-    local function removed(obj)
-        if saved[obj]~=nil then pcall(restore,obj) end
-    end
-    local function start()
-        active=true
-        restoreCursor=nil
-        for _,root in ipairs({lighting,workspace}) do
-            events[#events+1]=root.DescendantAdded:Connect(added)
-            events[#events+1]=root.DescendantRemoving:Connect(removed)
-        end
-        scan=coroutine.create(function() walk(lighting) walk(workspace) end)
-        label()
-    end
-    local function stop()
-        active=false
-        for _,c in ipairs(events) do c:Disconnect() end
-        events,queue,first,last,scan={},{},1,0,nil
-        label()
-    end
-    local function finish()
-        if finished then return end
-        finished,closing=true,true
-        worker:Disconnect()
-        moved:Disconnect()
-        ended:Disconnect()
-        blurred:Disconnect()
-        respawn:Disconnect()
-        returned:Disconnect()
-        joined:Disconnect()
-        left:Disconnect()
-        clearPreview()
-        stop()
-        for obj in pairs(saved) do pcall(restore,obj) end
-    end
-    for _,option in ipairs(options) do
-        local v=option
-        v.button.Activated:Connect(function()
-            if closing then return end
-            v.on=not v.on
-            highlight(v.button,v.on)
-            if active then
-                stop()
-                if count==0 then start() else restart=true label() end
-            end
-        end)
-    end
-    worker=run.Heartbeat:Connect(function(dt)
-        frames,seconds=frames+1,seconds+dt
-        if seconds>=1 then
-            fps=math.floor(frames/seconds+0.5)
-            glass.sample(fps)
-            frames,seconds=0,0
-            label()
-        end
-        if active and not scan and first>last then return end
-        if not active and count==0 and not closing then return end
-        -- Soft budget. A single engine call can take longer on a very large folder.
-        local deadline=os.clock()+(dt>1/30 and 0.00045 or 0.00085)
-        for i=1,96 do
-            if not active then
-                if count>0 then
-                    local obj=next(saved,restoreCursor)
-                    restoreCursor=obj
-                    if obj then pcall(restore,obj) end
-                end
-                if count==0 then
-                    saved,restoreCursor={},nil
-                    label()
-                    if closing then finish() gui:Destroy()
-                    elseif restart then restart=false start() end
-                    return
-                end
-            elseif scan and (first>last or i%2==1) then
-                local ok,err=coroutine.resume(scan)
-                if not ok then warn(err) end
-                if coroutine.status(scan)=="dead" then scan=nil label() end
-            elseif first<=last then
-                local obj=queue[first]
-                queue[first]=nil
-                first=first+1
-                if first>last then first,last=1,0 end
-                pcall(apply,obj)
-            else break end
-            if os.clock()>=deadline then break end
-        end
-    end)
-    toggle.Activated:Connect(function()
-        if closing then return end
-        if active then stop() elseif count==0 then start() else restart=not restart label() end
-    end)
-    close.Activated:Connect(function()
-        if closing then return end
-        closing=true
-        gui.Enabled=false
-        clearPreview()
-        stop()
-    end)
-    gui.Destroying:Connect(finish)
-    label()
+	-- One property per instance. Never touch collisions, terrain geometry, avatars or materials.
+	local off={"Enabled",false}
+	local rules={
+		Lighting={"GlobalShadows",false}, Terrain={"WaterReflectance",0},
+		PointLight={"Shadows",false},SpotLight={"Shadows",false},SurfaceLight={"Shadows",false},
+		ParticleEmitter=off,Fire=off,Smoke=off,Sparkles=off,Trail=off,Clouds=off,
+		SunRaysEffect=off,DepthOfFieldEffect=off,BloomEffect=off,BlurEffect=off,
+		Texture={"Transparency",1}
+	}
+	local foliage={"LocalTransparencyModifier",1}
+	local names={grass=true,leaves=true,foliage=true,fern=true,shrub=true,bush=true,
+		pebble=true,pebbles=true,flowers=true,weed=true,grasspatch=true}
+	local function ruleFor(obj)
+		local rule=rules[obj.ClassName]
+		if rule then
+			local group=(rule==off or obj.ClassName=="Terrain") and 2 or (rule[1]=="Transparency" and 3 or 1)
+			if options[group].on then return rule end
+			return nil
+		end
+		if not options[3].on then return nil end
+		if (obj.ClassName=="MeshPart" or obj.ClassName=="Part") and obj.Anchored
+		   and not obj.CanCollide and obj.Transparency<1 and obj.Size.Magnitude<16
+		   and names[string.lower(obj.Name)] and not obj:FindFirstAncestorOfClass("Accessory") then
+			local model=obj:FindFirstAncestorOfClass("Model")
+			if not (model and model:FindFirstChildOfClass("Humanoid")) then return foliage end
+		end
+	end
+	local saved,events,queue,first,last={},{},{},1,0
+	local active,scan,restoreCursor,worker,restart
+	local count,frames,seconds,fps=0,0,0,"-"
+	local function label()
+		if active then
+			toggle.Text=scan and "Đang quét  ·  Chạm để tắt" or "Tắt giảm tải"
+		elseif count>0 then
+			toggle.Text=restart and "Đang áp dụng lựa chọn…" or "Đang khôi phục…"
+		else
+			toggle.Text="Bật giảm tải"
+		end
+		badge.Text=fps.." FPS"
+		section.Text=gfx.Visible and ("Giảm lag · "..fps.." FPS") or "Chụp ảnh & cài đặt"
+		stats.Text=count.." hiệu ứng và chi tiết đã giảm"
+		badge.TextColor3=type(fps)=="number" and fps<30 and red or mint
+		highlight(toggle,active)
+	end
+	local function apply(obj)
+		if saved[obj]~=nil or not obj.Parent then return end
+		local r=ruleFor(obj)
+		if not r then return end
+		local node=obj.Parent
+		while node and node~=workspace and node~=lighting and typeof(node)=="Instance" do
+			if node:IsA("Accessory") or (node:IsA("Model") and node:FindFirstChildOfClass("Humanoid")) then return end
+			node=node.Parent
+		end
+		if player.Character and obj:IsDescendantOf(player.Character) then return end
+		if obj~=lighting and not obj:IsDescendantOf(workspace) and not obj:IsDescendantOf(lighting) then return end
+		local old=obj[r[1]]
+		if old==nil or old==r[2] then return end
+		obj[r[1]]=r[2]
+		saved[obj]=old
+		count=count+1
+	end
+	local function restore(obj)
+		local old=saved[obj]
+		if old==nil then return end
+		saved[obj]=nil
+		count=count-1
+		local r=rules[obj.ClassName] or foliage
+		if obj[r[1]]==r[2] then obj[r[1]]=old end
+	end
+	local function walk(root)
+		local stack={{root}}
+		while #stack>0 do
+			local group=stack[#stack]
+			local obj=group[#group]
+			group[#group]=nil
+			if #group==0 then stack[#stack]=nil end
+			pcall(apply,obj)
+			local children=obj:GetChildren()
+			if #children>0 then stack[#stack+1]=children end
+			coroutine.yield()
+		end
+	end
+	local function added(obj)
+		if not active then return end
+		local class=obj.ClassName
+		if not rules[class] and not ((class=="MeshPart" or class=="Part") and names[string.lower(obj.Name)]) then return end
+		if last-first>=4095 then return end
+		last=last+1
+		queue[last]=obj
+	end
+	local function removed(obj)
+		if saved[obj]~=nil then pcall(restore,obj) end
+	end
+	local function start()
+		active=true
+		restoreCursor=nil
+		for _,root in ipairs({lighting,workspace}) do
+			events[#events+1]=root.DescendantAdded:Connect(added)
+			events[#events+1]=root.DescendantRemoving:Connect(removed)
+		end
+		scan=coroutine.create(function() walk(lighting) walk(workspace) end)
+		label()
+	end
+	local function stop()
+		active=false
+		for _,c in ipairs(events) do c:Disconnect() end
+		events,queue,first,last,scan={},{},1,0,nil
+		label()
+	end
+	local function finish()
+		if finished then return end
+		if shop.slide then shop.slide:Cancel() shop.slide=nil end
+		finished,closing=true,true
+		worker:Disconnect()
+		moved:Disconnect()
+		ended:Disconnect()
+		blurred:Disconnect()
+		respawn:Disconnect()
+		returned:Disconnect()
+		joined:Disconnect()
+		left:Disconnect()
+		clearPreview()
+		stop()
+		for obj in pairs(saved) do pcall(restore,obj) end
+	end
+	for _,option in ipairs(options) do
+		local v=option
+		v.button.Activated:Connect(function()
+			if closing then return end
+			v.on=not v.on
+			highlight(v.button,v.on)
+			if active then
+				stop()
+				if count==0 then start() else restart=true label() end
+			end
+		end)
+	end
+	worker=run.Heartbeat:Connect(function(dt)
+		frames,seconds=frames+1,seconds+dt
+		if seconds>=1 then
+			fps=math.floor(frames/seconds+0.5)
+			glass.sample(fps)
+			frames,seconds=0,0
+			label()
+		end
+		if active and not scan and first>last then return end
+		if not active and count==0 and not closing then return end
+		-- Soft budget. A single engine call can take longer on a very large folder.
+		local deadline=os.clock()+(dt>1/30 and 0.00045 or 0.00085)
+		for i=1,96 do
+			if not active then
+				if count>0 then
+					local obj=next(saved,restoreCursor)
+					restoreCursor=obj
+					if obj then pcall(restore,obj) end
+				end
+				if count==0 then
+					saved,restoreCursor={},nil
+					label()
+					if closing then finish() gui:Destroy()
+					elseif restart then restart=false start() end
+					return
+				end
+			elseif scan and (first>last or i%2==1) then
+				local ok,err=coroutine.resume(scan)
+				if not ok then warn(err) end
+				if coroutine.status(scan)=="dead" then scan=nil label() end
+			elseif first<=last then
+				local obj=queue[first]
+				queue[first]=nil
+				first=first+1
+				if first>last then first,last=1,0 end
+				pcall(apply,obj)
+			else break end
+			if os.clock()>=deadline then break end
+		end
+	end)
+	toggle.Activated:Connect(function()
+		if closing then return end
+		if active then stop() elseif count==0 then start() else restart=not restart label() end
+	end)
+	close.Activated:Connect(function()
+		if closing then return end
+		closing=true
+		gui.Enabled=false
+		clearPreview()
+		stop()
+	end)
+	gui.Destroying:Connect(finish)
+	label()
 end
 configureGraphics()
