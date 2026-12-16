@@ -9,8 +9,10 @@ if parent:FindFirstChild("MobileFPSPanel") then
     return
 end
 local rgb=Color3.fromRGB
-local bg,slate,tile,ink,muted=rgb(15,16,26),rgb(26,28,42),rgb(38,41,60),rgb(249,248,255),rgb(184,187,210)
-local accent,lilac,mint,red=rgb(112,78,238),rgb(203,188,255),rgb(104,235,198),rgb(255,153,156)
+local bg,slate,tile,ink,muted=rgb(12,24,42),rgb(28,49,71),rgb(46,69,93),rgb(245,251,255),rgb(186,207,226)
+local accent,lilac,mint,red=rgb(34,112,151),rgb(151,229,255),rgb(126,242,209),rgb(255,173,178)
+-- Glass uses static, local UI surfaces. No scene blur, animation loop or screen capture.
+local glass={effects={},mode=1,light=false,low=0,high=0}
 local function ui(kind,owner,props,radius)
     local obj=Instance.new(kind)
     for k,v in pairs(props) do obj[k]=v end
@@ -33,17 +35,67 @@ end
 local function stroke(o,color)
     return ui("UIStroke",o,{Color=color,Thickness=1.5,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
 end
+function glass.surface(o,alpha,strong)
+    o.BackgroundTransparency=alpha
+    local edge=stroke(o,rgb(209,242,255))
+    edge.Thickness=1
+    edge.Transparency=strong and .57 or .8
+    if strong then
+        local sheen=gradient(edge,rgb(252,255,255),rgb(61,130,164))
+        sheen.Rotation=78
+        table.insert(glass.effects,sheen)
+    end
+    table.insert(glass.effects,edge)
+    return o
+end
+function glass.panel(o,top,base,alpha)
+    o.BackgroundColor3=ink
+    local g=gradient(o,top,base)
+    g.Rotation=67
+    g.Color=ColorSequence.new({
+        ColorSequenceKeypoint.new(0,top),
+        ColorSequenceKeypoint.new(.09,top:Lerp(ink,.075)),
+        ColorSequenceKeypoint.new(.29,top:Lerp(base,.48)),
+        ColorSequenceKeypoint.new(.82,base),
+        ColorSequenceKeypoint.new(1,base:Lerp(top,.23))
+    })
+    return glass.surface(o,alpha,true)
+end
+function glass.apply(light)
+    glass.low,glass.high=0,0
+    if light~=glass.light then
+        glass.light=light
+        for _,v in ipairs(glass.effects) do v.Enabled=not light end
+    end
+    if glass.control then
+        glass.control.Text="Giao diện  ·  "..({"Tự động","Nhẹ","Kính"})[glass.mode]
+        glass.note.Text=light and "Giảm viền sáng, giữ chuyển động và chất liệu." or "Hiệu ứng kính tĩnh, giữ nguyên chất liệu avatar."
+    end
+end
+function glass.sample(fps)
+    if glass.mode~=1 then return end
+    glass.low=fps<29 and glass.low+1 or 0
+    glass.high=fps>43 and glass.high+1 or 0
+    if glass.low>=3 and not glass.light then glass.apply(true)
+    elseif glass.high>=6 and glass.light then glass.apply(false) end
+end
 local function text(owner,id,x,y,w,h,str,size,color,button)
     local o=ui(button and "TextButton" or "TextLabel",owner,{
         Name=id,BackgroundColor3=button or tile,BackgroundTransparency=button and 0 or 1,
         BorderSizePixel=0,Text=str,TextColor3=color or ink,Font=Enum.Font.GothamBold,
         TextSize=size,TextTruncate=Enum.TextTruncate.AtEnd,
         TextXAlignment=button and Enum.TextXAlignment.Center or Enum.TextXAlignment.Left
-    },button and 10 or nil)
+    },button and 14 or nil)
     return place(o,x,y,w,h)
 end
 local function btn(owner,id,x,y,w,h,str,color)
-    return text(owner,id,x,y,w,h,str,14,ink,color or tile)
+    local b=text(owner,id,x,y,w,h,str,14,ink,color or tile)
+    if id:match("^Category") or id:match("^Group") or id:match("^Item") then
+        b.BackgroundTransparency=.25
+    else
+        glass.surface(b,.14,false)
+    end
+    return b
 end
 local function pic(owner,id,x,y,w,h)
     return place(ui("ImageLabel",owner,{Name=id,BackgroundTransparency=1,Image="",
@@ -59,14 +111,13 @@ local panel=rect(gui,"Wardrobe",0,0,628,364,bg,21)
 panel.Active=true
 panel.AnchorPoint=Vector2.new(.5,.5)
 panel.Position=UDim2.fromScale(.5,.5)
-stroke(panel,rgb(64,65,91))
+glass.panel(panel,rgb(28,56,80),rgb(8,18,38),.08)
 local scale=ui("UIScale",panel,{Scale=1})
 local inputService=game:GetService("UserInputService")
 local opener=ui("TextButton",gui,{Name="Open",Text="",TextSize=15,Font=Enum.Font.GothamBold,
     TextColor3=ink,BackgroundColor3=ink,BorderSizePixel=0,AutoButtonColor=false,
     Size=UDim2.fromOffset(58,58),Active=true,Visible=false},29)
-gradient(opener,rgb(155,118,255),rgb(77,50,176))
-stroke(opener,lilac)
+glass.panel(opener,rgb(50,166,189),rgb(20,50,96),.12)
 local launcherLabel=text(opener,"LauncherLabel",0,0,58,58,"Bhub",15,ink)
 launcherLabel.TextXAlignment=Enum.TextXAlignment.Center
 local drag,buttonX,buttonY=nil,14,84
@@ -101,13 +152,13 @@ local ended=inputService.InputEnded:Connect(function(ev)
 end)
 local blurred=inputService.WindowFocusReleased:Connect(function() drag=nil end)
 local logo=rect(panel,"Logo",14,12,36,36,ink,12)
-gradient(logo,rgb(187,155,255),accent)
-for i=0,2 do
-    local line=rect(logo,"Bar",8+i*7,13-i*3,5,15+i*3,ink,3)
-    line.Rotation=15
+glass.panel(logo,rgb(89,224,229),rgb(27,95,157),.04)
+do
+    local mark=text(logo,"Monogram",0,0,36,36,"b",26,ink)
+    mark.TextXAlignment=Enum.TextXAlignment.Center
 end
-text(panel,"Brand",60,10,85,24,"Bhub",19)
-text(panel,"Subtitle",61,32,94,14,"STUDIO   /   09",10,lilac)
+text(panel,"Brand",60,10,78,24,"Bhub",19)
+glass.source=text(panel,"Subtitle",61,32,77,14,"ROBLOX",10,lilac)
 local badge=text(panel,"FPS",0,0,72,34,"— FPS",13,mint)
 badge.TextXAlignment=Enum.TextXAlignment.Center
 local hide=btn(panel,"Hide",0,0,40,38,"−")
@@ -115,9 +166,9 @@ hide.TextSize=23
 local graphics=btn(panel,"Graphics",0,0,96,38,"Giảm lag",slate)
 local settings=btn(panel,"Settings",0,0,72,38,"Khác",slate)
 -- Marketplace taxonomy and per-slot replacement rules.
-local shop={group=1,buttons={},saved={},nextSave=0}
+local shop={includeOff=true,group=1,buttons={},saved={},nextSave=0}
 shop.groups={
-    {"Tất cả"}, {"Bộ",nil,"BodyParts"},
+    {"Tất cả"}, {"Bộ skin",nil,"BodyParts DynamicHeadAvatar"},
     {"Áo","Shirt TShirt ShirtAccessory TShirtAccessory SweaterAccessory"},
     {"Quần","Pants PantsAccessory ShortsAccessory"},
     {"Khoác","JacketAccessory SweaterAccessory"},
@@ -134,7 +185,13 @@ shop.groups={
     {"Mày, mi","EyebrowAccessory EyelashAccessory"}, {"Mặt 2D","Face"},
     {"Động tác","IdleAnimation WalkAnimation RunAnimation JumpAnimation FallAnimation SwimAnimation ClimbAnimation"},
     {"Cơ thể","Torso LeftArm RightArm LeftLeg RightLeg"}, {"Cả bộ",nil,"DynamicHeadAvatar"},
-    {"Miễn phí"}, {"Mắt","EyeMakeup"}, {"Môi","LipMakeup"}, {"Tông da","FaceMakeup"}
+    {"Miễn phí"}, {"Mắt","EyeMakeup"}, {"Môi","LipMakeup"}, {"Nền mặt","FaceMakeup"},
+    {"Trang phục","Shirt Pants TShirt ShirtAccessory TShirtAccessory SweaterAccessory DressSkirtAccessory JacketAccessory PantsAccessory ShortsAccessory","Shoes"},
+    {"Phụ kiện","Hat HairAccessory FaceAccessory NeckAccessory ShoulderAccessory FrontAccessory BackAccessory WaistAccessory"},
+    {"Áo len","SweaterAccessory"},{"Áo khoác","JacketAccessory"},{"Quần đùi","ShortsAccessory"},
+    {"Áo thun 3D","TShirtAccessory"},{"Lông mày","EyebrowAccessory"},{"Lông mi","EyelashAccessory"},
+    {"Phụ kiện mặt","FaceAccessory"},{"Giày lẻ","LeftShoeAccessory RightShoeAccessory"},
+    {"Tay & chân","LeftArm RightArm LeftLeg RightLeg"},{"Thân","Torso"}
 }
 shop.types={
     Shirt={"shirt","Áo Classic","Shirt"}, Pants={"pants","Quần Classic","Pants"},
@@ -182,6 +239,9 @@ function shop.assetType(v)
 end
 shop.bundleTypes={"BodyParts","Animations","Shoes","DynamicHead","DynamicHeadAvatar"}
 shop.words={
+    {"bộ đồ",2,""},{"bộ skin",2,""},{"skin",2,""},{"phụ kiện",37,""},{"trang phục",36,""},
+    {"hoodie",5,"hoodie"},{"hair",8,"hair"},{"pants",4,"pants"},{"shirt",3,"shirt"},
+    {"giày lẻ",45,""},{"áo sweater",38,"sweater"},{"áo hoodie",5,"hoodie"},
     {"gói chuyển động",18,""},{"chuyển động",18,""},{"gói animation",18,""},{"animation",18,""},
     {"biểu cảm",19,""},{"điệu nhảy",19,"dance"},{"nhảy",19,"dance"},{"emote",19,""},
     {"đầu động",20,""},{"trang điểm",21,""},{"lông mi",27,"eyelashes"},{"lông mày",27,"eyebrows"},
@@ -210,6 +270,7 @@ end
 function shop.label(e)
     if e.userId then return "@"..e.username end
     if e.saved then return #e.items.." món" end
+    if e.offSale then return "Ngừng bán" end
     if e.component then return "Trong gói" end
     if e.account then return "Avatar công khai" end
     if e.directOutfit then return "Bộ Roblox" end
@@ -225,7 +286,7 @@ end
 
 local wardrobe=rect(panel,"SkinStudio",0,0,730,420)
 local hero=rect(wardrobe,"Hero",14,60,200,306,ink,16)
-gradient(hero,rgb(79,61,142),rgb(28,28,49))
+glass.panel(hero,rgb(50,103,128),rgb(23,35,64),.13)
 local heroImg=pic(hero,"HeroArt",4,20,192,160)
 shop.inspect=btn(hero,"Inspect3D",10,8,55,36,"3D",slate)
 shop.splitButton=btn(hero,"SplitBundle",100,121,76,36,"Tách bộ",slate)
@@ -253,7 +314,7 @@ local search=btn(closet,"Search",0,0,60,36,"Tìm",tile)
 local sortButton=btn(closet,"Sort",0,0,112,36,"Đề xuất  ▾",tile)
 sortButton.TextSize=13
 local filters={}
-local sortLabels={"Đề xuất","Bán chạy","Mới","Giá thấp"}
+local sortLabels={"Đề xuất","Bán chạy","Mới","Giá thấp","Yêu thích nhất","Giá cao"}
 local savedLabels={"Có sẵn","Đã lưu","Đã thử","Đang mặc"}
 local shelves={}
 for i,kind in ipairs(savedLabels) do
@@ -265,13 +326,13 @@ local strip=ui("ScrollingFrame",closet,{Name="Categories",BackgroundTransparency
     CanvasSize=UDim2.fromOffset(0,0),CanvasPosition=Vector2.new(0,0),Active=true,ClipsDescendants=true})
 do
     local x=0
-    for _,i in ipairs({1,2,18,19,3,4,8,20,21,32,5,6,7,9,10,11,12,13,14,15,16,17,
-            22,23,24,25,26,27,28,29,30,31,33,34,35}) do
+    shop.quick={}
+    for _,i in ipairs({1,2,36,37,8,18,19,20,21,32,3,4,5,6,7,9,10,16}) do
         local g=shop.groups[i]
         local width=math.max(52,math.min(126,25+(utf8.len(g[1]) or 6)*8))
-        local b=btn(strip,"Category"..i,x,0,width,32,g[1],slate)
+        local b=btn(strip,"Group"..i,x,0,width,32,g[1],slate)
         b.TextSize=13
-        shop.buttons[i]=b
+        shop.quick[i]=b
         x=x+width+6
     end
     strip.CanvasSize=UDim2.fromOffset(x,0)
@@ -289,7 +350,7 @@ local draw
 -- Reuse only the visible rows and one row of padding on either side.
 for i=1,24 do
     local b=btn(grid,"Item"..i,0,0,112,104,"",ink)
-    gradient(b,i%3==1 and rgb(62,54,99) or (i%3==2 and rgb(40,62,84) or rgb(68,48,76)),slate)
+    gradient(b,rgb(59,89,115),rgb(26,47,71))
     local art=pic(b,"Preview",0,0,78,70)
     local label=text(b,"NameLabel",6,66,100,20,"",12)
     local cost=text(b,"Price",6,85,100,16,"",11,mint)
@@ -298,17 +359,63 @@ for i=1,24 do
     b.Visible=false
     cards[i]={button=b,pic=art,title=label,cost=cost,star=star,edge=edge}
 end
-local menu=rect(closet,"Sorting",0,40,144,170,slate,12)
+local menu=rect(panel,"Sorting",0,0,730,454,bg,21)
 menu.Visible=false
-menu.ZIndex=5
+menu.ZIndex=7
 menu.Active=true
-stroke(menu,rgb(75,72,104))
-for i,label in ipairs(sortLabels) do
-    local b=btn(menu,"Filter"..i,5,5+(i-1)*40,134,38,label,slate)
-    b.ZIndex=6
-    filters[i]=b
+glass.panel(menu,rgb(28,57,82),rgb(11,23,44),.015)
+do
+    local heading=text(menu,"SheetTitle",18,13,200,34,"Khám phá",19)
+    local done=btn(menu,"Done",0,0,88,36,"Đóng")
+    done.Activated:Connect(function() menu.Visible=false end)
+    local scroll=ui("ScrollingFrame",menu,{Name="Directory",Active=true,BackgroundTransparency=1,
+        BorderSizePixel=0,ScrollBarThickness=3,ScrollBarImageColor3=lilac,
+        ScrollingDirection=Enum.ScrollingDirection.Y,CanvasPosition=Vector2.new(0,0)})
+    local sections={
+        {"SẮP XẾP",{}},{"NGUỒN KẾT QUẢ",{}},
+        {"KHÁM PHÁ",{1,2,31,32,36,37}},{"ÁO QUẦN",{3,4,5,6,7,16,22,23,24,25,26,38,39,40,41}},
+        {"ĐẦU & KHUÔN MẶT",{8,10,17,20,21,27,28,33,34,35,42,43,44}},
+        {"PHỤ KIỆN",{9,11,12,13,14,15,45}},{"CHUYỂN ĐỘNG & CƠ THỂ",{18,19,29,30,46,47}}
+    }
+    for i,label in ipairs(sortLabels) do
+        filters[i]=btn(scroll,"Filter"..i,0,0,100,38,label,slate)
+    end
+    shop.off=btn(scroll,"OffSale",0,0,100,38,"Đồ ngừng bán")
+    shop.localOnly=btn(scroll,"LocalIndex",0,0,100,38,"Có sẵn")
+    shop.related=btn(scroll,"Similar",0,0,100,38,"Tương tự")
+    shop.reset=btn(scroll,"ClearFilters",0,0,100,38,"Xóa bộ lọc")
+    sections[1].buttons=filters
+    sections[2].buttons={shop.off,shop.localOnly,shop.related,shop.reset}
+    for _,row in ipairs(sections) do
+        row.label=text(scroll,"SectionLabel",0,0,290,23,row[1],11,lilac)
+        row.buttons=row.buttons or {}
+        for _,i in ipairs(row[2]) do
+            local b=btn(scroll,"Category"..i,0,0,100,38,shop.groups[i][1],tile)
+            shop.buttons[i]=b
+            table.insert(row.buttons,b)
+        end
+    end
+    function shop.fitSheet(w,h)
+        place(menu,0,0,w,h)
+        place(done,w-105,10,88,38)
+        place(scroll,14,55,w-28,h-68)
+        local n=w>500 and 4 or 2
+        local cell=(w-38-8*(n-1))/n
+        local y=0
+        for _,row in ipairs(sections) do
+            place(row.label,4,y,w-42,24)
+            y=y+29
+            for i,b in ipairs(row.buttons) do
+                place(b,2+((i-1)%n)*(cell+8),y+math.floor((i-1)/n)*46,cell,39)
+                b.TextSize=13
+            end
+            y=y+math.ceil(#row.buttons/n)*46+9
+        end
+        scroll.CanvasSize=UDim2.fromOffset(0,y+4)
+    end
 end
 local extras=rect(panel,"Utilities",14,60,702,304,slate,16)
+glass.panel(extras,rgb(35,68,91),rgb(15,31,53),.09)
 local back=btn(extras,"Back",12,12,115,38,"‹  Trang phục")
 local section=text(extras,"Section",145,12,180,38,"",17,ink)
 local sys=rect(extras,"System",0,60,396,232)
@@ -321,9 +428,17 @@ for i,caption in ipairs({"Bóng đổ","Hiệu ứng","Trang trí"}) do
     options[i]={caption=caption,on=true,button=btn(gfx,"Option"..i,0,109,120,42,caption)}
     highlight(options[i].button,true)
 end
-local hint=text(gfx,"Hint",0,160,396,54,"Chỉ giảm chi tiết môi trường. Avatar và phụ kiện được giữ nguyên.",13,muted)
+local hint=text(gfx,"Hint",0,160,396,54,"Tự giảm viền sáng khi FPS thấp. Giữ chất liệu avatar.",13,muted)
 hint.Font=Enum.Font.Gotham
 hint.TextWrapped=true
+glass.control=btn(gfx,"Quality",0,0,150,40,"Giao diện  ·  Tự động",slate)
+glass.control.TextSize=13
+glass.note=hint
+glass.control.Activated:Connect(function()
+    glass.mode=glass.mode%3+1
+    glass.apply(glass.mode==2 or (glass.mode==1 and glass.light))
+end)
+glass.surface(input,.21,false)
 local static=btn(sys,"Static",0,0,190,42,"Dáng tĩnh")
 local photo=btn(sys,"Photo",0,0,200,42,"Ẩn menu để chụp ảnh",accent)
 local timer=btn(sys,"Timer",0,0,190,42,"Ẩn trong 10s")
@@ -399,7 +514,7 @@ local function fit()
     place(input,0,0,rw-(playerSearch and 62 or 180),36)
     place(search,rw-(playerSearch and 55 or 173),0,55,36)
     place(sortButton,rw-111,0,111,36)
-    place(menu,rw-144,40,144,170)
+    shop.fitSheet(w,h)
     columns=tall and 3 or 4
     cardW=(rw-12-(columns-1)*8)/columns
     shop.gridHeight=tall and 278 or 252
@@ -422,7 +537,9 @@ local function fit()
     place(stats,0,52,content,20)
     place(profileLabel,0,85,content,18)
     for i,v in ipairs(options) do place(v.button,(i-1)*(content+8)/3,111,(content-16)/3,42) end
-    place(hint,0,165,content,54)
+    place(glass.control,0,162,content,36)
+    place(hint,0,200,content,29)
+    hint.TextSize=11
     place(static,0,0,half,42)
     place(timer,half+8,0,half,42)
     place(photo,0,50,content,42)
@@ -515,10 +632,12 @@ draw=function()
     local first=math.max(0,math.floor(scrollY()/rowH)-1)
     lastRow=first
     local pos=first*columns
+    local budget=columns*(math.ceil(gridH/rowH)+3)
     for i,c in ipairs(cards) do
         local idx=i+pos
-        local e=visible[idx]
+        local e=i<=budget and visible[idx] or nil
         c.button.Visible=e~=nil
+        if not e and c.id then c.pic.Image="" c.id=nil end
         c.entry=e
         if e then
             place(c.button,2+((idx-1)%columns)*(cardW+8),2+math.floor((idx-1)/columns)*rowH,cardW,rowH-8)
@@ -542,13 +661,15 @@ draw=function()
     drawing=false
 end
 local function refresh()
-    shop.splitButton.Visible=tab=="catalog" and (shop.split~=nil or type(selected.id)=="number" or selected.bundleId~=nil)
-    shop.splitButton.Text=shop.split and "Trở lại" or "Tách bộ"
+    glass.source.Text=tab=="catalog" and (shop.localResults and "DỰ PHÒNG" or "ROBLOX")
+        or (tab=="server" and "MÁY CHỦ" or "BHUB  10")
+    shop.splitButton.Visible=tab=="catalog" and (shop.split~=nil or type(selected.id)=="number" or selected.bundleId~=nil or selected.assetId~=nil)
+    shop.splitButton.Text=shop.split and "Trở lại" or (selected.assetId and "Tương tự" or "Tách bộ")
     local noMatch=(tab=="server" or tab=="catalog") and #visible==0
     hero.Visible=not noMatch
     title.Text=selected.title
     local thumb=thumbnail(selected)
-    if selected.assetId or selected.userId or selected.account or selected.directOutfit then thumb=thumb:gsub("&w=150&h=150","&w=420&h=420") end
+    thumb=thumb:gsub("&w=150&h=150","&w=420&h=420")
     heroImg.Image=thumb
     price.Text=shop.label(selected)..(type(selected.id)=="number" and ("   /   #"..selected.id) or "")
     favorite.Text=pinned[selected.id] and "★" or "☆"
@@ -1075,7 +1196,7 @@ function shop.bindRigid(p)
     p.connections[#p.connections+1]=char.DescendantAdded:Connect(mask)
     local function frame()
         local camera=workspace.CurrentCamera
-        local visible=camera and (head.Position-camera:GetRenderCFrame().Position).Magnitude>1
+        local visible=not shop.inspecting and camera and (head.Position-camera:GetRenderCFrame().Position).Magnitude>math.clamp(head.Size.Y*.8,.15,1.5)
         for _,item in ipairs(p.handles) do
             if not item.target:IsDescendantOf(char) then error("Điểm gắn đã thay đổi.") end
             item.part.CFrame=item.target.WorldCFrame*item.inverse
@@ -1180,13 +1301,14 @@ end
 -- by dragging. The scene camera, the player's rig and its tracks are read-only.
 do
     local room=rect(panel,"Studio3D",0,0,730,454,bg,20)
+    glass.panel(room,rgb(27,56,83),rgb(9,20,40),.035)
     room.Active=true
     room.Visible=false
     room.ZIndex=10
     local heading=text(room,"StudioTitle",18,12,215,38,"Phòng thử 3D",18)
     local backToShop=btn(room,"StudioBack",0,0,92,38,"Quay lại",tile)
     local box=rect(room,"Backdrop",0,0,100,100,ink,16)
-    gradient(box,rgb(55,50,82),rgb(26,30,48))
+    glass.panel(box,rgb(63,100,127),rgb(20,36,62),.1)
     local canvas=ui("ViewportFrame",box,{Name="StudioView",Size=UDim2.fromScale(1,1),
         BackgroundTransparency=1,BorderSizePixel=0,Active=true,Ambient=rgb(155,158,171),
         LightColor=rgb(255,245,234),LightDirection=Vector3.new(-.46,-.6,.8)})
@@ -1229,6 +1351,7 @@ do
         camera()
     end
     function shop.closeRoom()
+        shop.inspecting=false
         room.Visible=false
         local p=active
         active=nil
@@ -1343,6 +1466,7 @@ do
         if not preview or loading or closing or active then return end
         local p={connections={},hidden={},items=table.clone(preview.items),angle=.16,tilt=.03}
         active=p
+        shop.inspecting=true
         menu.Visible=false
         room.Visible=true
         zoom.Text="Cận mặt"
@@ -1360,6 +1484,14 @@ end
 
 local function prepare(p)
     local model,char=p.model,p.char
+    -- Apply the experience's uniform avatar scale only to the private model.
+    -- Body proportions from the chosen description are already baked into it.
+    pcall(function()
+        local size=char:GetScale()
+        if size>0 and size<math.huge and math.abs(size-1)>.001 then
+            model:ScaleTo(model:GetScale()*size)
+        end
+    end)
     local root,anchor=rootOf(char),rootOf(model)
     assert(root,"Avatar chưa có phần thân")
     assert(anchor,"Bộ tải về chưa có phần thân")
@@ -1368,10 +1500,18 @@ local function prepare(p)
     local rig=model:FindFirstChildOfClass("Humanoid")
     local classic=(hum and hum.RigType==Enum.HumanoidRigType.R6) or char:FindFirstChild("Torso")~=nil
     local head=char:FindFirstChild("Head") or root
-    local rise=0
-    if rig and hum and root.Name=="HumanoidRootPart" then
-        rise=rig.HipHeight+anchor.Size.Y/2-(classic and 2 or 0)-hum.HipHeight-root.Size.Y/2
+    local function clearance(m,h,part,r6)
+        if not h or part.Name~="HumanoidRootPart" then return 0 end
+        local leg=r6 and (m:FindFirstChild("Left Leg") or m:FindFirstChild("Right Leg"))
+        return math.max(.01,part.Size.Y*.5+h.HipHeight+(leg and leg.Size.Y or 0))
     end
+    local function heights()
+        local from=clearance(char,hum,root,classic)
+        local to=clearance(model,rig,anchor,false)
+        if from<=0 or to<=0 then return 0,1 end
+        return to-from,math.clamp(to/from,.04,24)
+    end
+    local rise,factor=heights()
     model.Name="BhubLocalPreview"
     if rig then
         pcall(function() rig.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None end)
@@ -1404,6 +1544,13 @@ local function prepare(p)
     for _,joint in ipairs(model:GetDescendants()) do
         if joint:IsA("Motor6D") and joint.Part1 and joint.Part0 then joints[joint.Part1]=joint end
     end
+    local sourceJoints={}
+    if not classic then
+        for _,v in ipairs(char:GetDescendants()) do
+            if v:IsA("Motor6D") and v.Part1 and v.Part0 then sourceJoints[v.Part1]=v end
+        end
+    end
+    local partial,rootDriven=false,false
     p.stage="Đọc dáng"
     for _,j in ipairs(skeleton) do
         local target=model:FindFirstChild(j[1])
@@ -1414,10 +1561,19 @@ local function prepare(p)
         if j[3]=="Root" and base and not a then a=base:FindFirstChild("RootAttachment") end
         local src=char:FindFirstChild(classic and j[4] or j[1])
         local joint=joints[target]
-        if a and b and src and src:IsA("BasePart") and a:IsA("Attachment") and b:IsA("Attachment") then
+        local live=sourceJoints[src]
+        -- Transfer joint-space rotation, preserving the destination rig's
+        -- authored pivots. Only displacement is scaled, never angles.
+        if joint and live and joint.Part0==base and live.Part0.Name==j[2] then
+            links[#links+1]={base,target,src,motor=live,c0=joint.C0,inv=joint.C1:Inverse()}
+            if j[3]=="Root" then rootDriven=true end
+        elseif a and b and src and src:IsA("BasePart") and a:IsA("Attachment") and b:IsA("Attachment") then
             links[#links+1]={base,target,src,a.Position,b.Position}
         elseif joint and joint.Part0==base and src and src:IsA("BasePart") then
             links[#links+1]={base,target,src,joint.C0.Position,joint.C1.Position}
+        elseif not classic and target and base and target:IsA("BasePart") and base:IsA("BasePart") then
+            links[#links+1]={base,target,rest=base.CFrame:ToObjectSpace(target.CFrame)}
+            partial=true
         end
     end
     -- The only moving objects we write to belong to a private, anchored preview.
@@ -1455,6 +1611,7 @@ local function prepare(p)
         pair[1],pair[2]=indices[pair[1]],indices[pair[2]]
     end
     p.dynamic=#links==#skeleton
+    if partial then p.partial=true end
     p.rig=classic and "R6" or (hum and "R15" or "Tùy biến")
     local rootIndex=indices[anchor]
     -- A WorldModel inside a passive ScreenGui has no physics connection to Workspace.
@@ -1471,7 +1628,7 @@ local function prepare(p)
     local function syncLight()
         local now=os.clock()
         if now<nextLight or not lighting.OutdoorAmbient then return end
-        nextLight=now+.5
+        nextLight=now+(glass.light and 1.2 or .35)
         local sun=lighting:GetSunDirection()
         local day=math.clamp(sun.Y*2.4,0,1)
         local ambient=lighting.Ambient:Lerp(lighting.OutdoorAmbient,.55)
@@ -1498,34 +1655,44 @@ local function prepare(p)
         local obj=hit.Instance
         return not obj or not obj:IsA("BasePart") or obj.Transparency<0.85
     end
-    -- Keep vertical FOV and the optical center fixed. Render fewer transparent
-    -- pixels in landscape without stretching the avatar. Widen immediately for
-    -- large accessories, a side camera or zoom. Shrink only after a steady shot.
-    local radius,ratio,steady=0,1,0
+    -- A centered crop preserves the pixel focal length on both axes. No
+    -- supersampling, upscaled images or per-frame viewport reallocations.
+    local radius,rx,ry,steady=0,1,1,0
     for _,part in ipairs(p.parts) do
-        local size=part.Size
-        if size and size.Magnitude then
-            radius=math.max(radius,(part.Position-anchor.Position).Magnitude+size.Magnitude*.5)
+        if part.Size and part.Size.Magnitude and part.Position then
+            radius=math.max(radius,(part.Position-anchor.Position).Magnitude+part.Size.Magnitude*.5)
         end
     end
-    radius=(radius+math.abs(rise))*1.35
+    radius=radius*1.45
     view.AnchorPoint=Vector2.new(.5,.5)
     view.Position=UDim2.fromScale(.5,.5)
     local function fitProjection(camera,point,dt)
         local size=camera.ViewportSize
-        if not size or size.X<=0 or not point.X then return end
-        local wanted=1
-        if radius>0 and point.Z>radius and size.X>size.Y then
-            local focal=.5*size.Y/math.tan(math.rad(camera.FieldOfView)*.5)
-            local bounds=(math.abs(point.X-.5*size.X)*point.Z+radius*focal)/(point.Z-radius)
-            wanted=math.clamp(math.ceil((bounds+24)*16/size.X)/8,.5,1)
+        local x,y=1,1
+        local r=radius+math.abs(rise)
+        local half=math.tan(math.rad(camera.FieldOfView)*.5)
+        if size and size.X>0 and size.Y>0 and point.X and r>0 and point.Z>r then
+            local projected=r*size.Y*.5/half
+            local function cover(c,n)
+                local bounds=(math.abs(c-.5*n)*point.Z+projected)/(point.Z-r)
+                return math.clamp(math.ceil((bounds+24)*8/n)/4,.5,1)
+            end
+            x=cover(point.X,size.X)
+            if point.Y then y=cover(point.Y,size.Y) end
         end
-        if wanted>=ratio then steady=0 else steady=steady+(dt or 0) end
-        if wanted>ratio or steady>.5 then
+        if x>rx or y>ry then
+            x,y=math.max(x,rx),math.max(y,ry)
             steady=0
-            ratio=wanted
-            view.Size=UDim2.fromScale(ratio,1)
+        elseif x<rx or y<ry then
+            steady=steady+(dt or 0)
+            if steady<.65 then x,y=rx,ry else steady=0 end
+        else steady=0 end
+        if x~=rx or y~=ry then
+            rx,ry=x,y
+            view.Size=UDim2.fromScale(x,y)
         end
+        local fov=ry==1 and camera.FieldOfView or math.deg(2*math.atan(half*ry))
+        if not mirror.FieldOfView or math.abs(mirror.FieldOfView-fov)>.001 then mirror.FieldOfView=fov end
     end
 
     local function inView(dt)
@@ -1538,7 +1705,8 @@ local function prepare(p)
         end
         local camCF=camera:GetRenderCFrame()
         local headDelta=head.Position-camCF.Position
-        tooNear=headDelta.Magnitude<(tooNear and 1.42 or .86)
+        local proximity=math.clamp(head.Size.Y,.15,1.65)
+        tooNear=headDelta.Magnitude<proximity*(tooNear and 1.35 or .8)
         local point=camera:WorldToViewportPoint(root.Position)
         if tooNear or point.Z<=0 then
             accepted,elapsed,samples=false,0,0
@@ -1556,7 +1724,6 @@ local function prepare(p)
             end
         end
         if not accepted then return false end
-        if mirror.FieldOfView~=camera.FieldOfView then mirror.FieldOfView=camera.FieldOfView end
         fitProjection(camera,point,dt)
         mirror.CFrame=camCF-root.CFrame.Position
         return true
@@ -1564,7 +1731,11 @@ local function prepare(p)
     local pelvis=char:FindFirstChild("LowerTorso")
     local lowerSocket=pelvis and pelvis:FindFirstChild("RootRigAttachment")
     local rootSocket=root:FindFirstChild("RootRigAttachment")
+    local written={}
     local function align(dt)
+        local h,newFactor=heights()
+        if h~=rise then rise=h offset=Vector3.new(0,rise,0) end
+        factor=newFactor
         local cf=root.CFrame.Rotation+offset
         if p.animator and p.motion and model.Parent then
             local key=shop.movement(p)
@@ -1572,6 +1743,7 @@ local function prepare(p)
             local playing=shop.playMotion(p,key,dt)
             if p.playing~=playing then
                 p.playing=playing
+                table.clear(written)
                 for _,part in ipairs(p.parts) do part.Anchored=not playing or part==anchor end
                 for _,joint in ipairs(mechanics) do joint.Enabled=playing end
             end
@@ -1581,9 +1753,9 @@ local function prepare(p)
             end
         end
         -- Preserve authored hip translation (walk bob, emotes) as well as joint rotations.
-        if p.dynamic and not forceStatic and pelvis and lowerSocket and rootSocket then
+        if p.dynamic and not forceStatic and not rootDriven and pelvis and lowerSocket and rootSocket then
             local d=pelvis.CFrame:PointToWorldSpace(lowerSocket.Position)-root.CFrame:PointToWorldSpace(rootSocket.Position)
-            if d.Magnitude<4 then cf=cf+d end
+            if d.Magnitude<root.Size.Y*2 then cf=cf+d*factor end
         end
         -- Compute the entire pose from one snapshot. Never integrate the previous
         -- frame or use a physical weld from the preview to the live character.
@@ -1591,15 +1763,33 @@ local function prepare(p)
         transforms[rootIndex]=cf
         if p.dynamic and not forceStatic then
             for _,pair in ipairs(links) do
-                local rot=pair[3].CFrame.Rotation
-                local pos=transforms[pair[1]]:PointToWorldSpace(pair[4])-rot:VectorToWorldSpace(pair[5])
-                transforms[pair[2]]=CFrame.new(pos)*rot
+                local parentCF=transforms[pair[1]]
+                if pair.rest then
+                    transforms[pair[2]]=parentCF*pair.rest
+                elseif pair.motor and pair.motor.Part0 and pair.motor.Part1 then
+                    local m=pair.motor
+                    local pose=m.Transform
+                    local translation=pose.Position
+                    if translation.Magnitude>root.Size.Y*2 then translation=Vector3.new(0,0,0) end
+                    transforms[pair[2]]=parentCF*pair.c0*(pose.Rotation+translation*factor)*pair.inv
+                elseif pair.motor then
+                    transforms[pair[2]]=parentCF*pair.c0*pair.inv
+                else
+                    local rot=pair[3].CFrame.Rotation
+                    local pos=parentCF:PointToWorldSpace(pair[4])-rot:VectorToWorldSpace(pair[5])
+                    transforms[pair[2]]=CFrame.new(pos)*rot
+                end
             end
         end
         for _,pair in ipairs(followers) do
             transforms[pair[2]]=transforms[pair[1]]*pair[3]
         end
-        for i,part in ipairs(p.parts) do part.CFrame=transforms[i] end
+        for i,part in ipairs(p.parts) do
+            if written[i]~=transforms[i] then
+                part.CFrame=transforms[i]
+                written[i]=transforms[i]
+            end
+        end
     end
     p.inView=inView
     p.stage="Đặt mẫu"
@@ -1636,7 +1826,7 @@ local function bind(p)
         p.connections[#p.connections+1]=event:Connect(fn)
     end
     local function frame(dt)
-        local visibleNow=p.inView(dt)
+        local visibleNow=not shop.inspecting and p.inView(dt)
         if visibleNow then
             p.align(dt)
             if not p.shown then
@@ -1764,7 +1954,7 @@ local function wear(entry)
     end
     if tab=="picks" and shelf==4 then shop.collection() else refresh() end
     detail=p.rig.." · "..entry.title.."\n"..(p.native and "Hiển thị trực tiếp trên nhân vật gốc."
-        or (p.dynamic and "Đã đồng bộ dáng." or "Thiếu khớp chuẩn. Hiển thị dáng tĩnh."))
+        or (p.partial and "Một số khớp dùng dáng gốc." or p.dynamic and "Đã đồng bộ dáng." or "Thiếu khớp chuẩn. Hiển thị dáng tĩnh."))
     log.Text=detail
     local action=entry.userId and "Đã sao chép" or (shop.active(entry,p) and "Đã mặc" or "Đã tháo")
     if p.current and p.errors[p.current] then status("Chưa phát được động tác · Giữ dáng gốc",true) return end
@@ -1856,6 +2046,7 @@ do
             status("Đã trở lại Catalog.")
             return
         end
+        if selected.assetId then shop.recommend() return end
         local from,token=selected,request
         if not from.bundleId and type(from.id)~="number" then return end
         status("Đang đọc các món trong bộ…")
@@ -1875,14 +2066,22 @@ local function markFilters()
     gridH=shop.gridHeight-(strip.Visible and 38 or 0)
     place(grid,0,strip.Visible and 81 or 43,shop.width,gridH)
     for i,b in ipairs(shop.buttons) do highlight(b,shop.group==i) end
-    sortButton.Text=sortLabels[category].."  ▾"
+    for i,b in pairs(shop.quick) do highlight(b,shop.group==i) end
+    highlight(shop.off,shop.includeOff)
+    highlight(shop.localOnly,shop.offlineMode)
+    shop.off.Text=shop.includeOff and "✓ Đồ ngừng bán" or "Đồ ngừng bán"
+    shop.localOnly.Text=shop.offlineMode and "✓ Có sẵn" or "Có sẵn"
+    local current=shop.groups[shop.group][1]
+    sortButton.Text=(shop.offlineMode and "Có sẵn" or (shop.group==1 and "Bộ lọc" or current)).."  ▾"
+    sortButton.TextSize=#current>14 and 11 or 13
     for i,b in ipairs(filters) do highlight(b,i==category) end
     for i,b in ipairs(shelves) do
         b.Visible=tab=="picks"
         highlight(b,i==shelf)
     end
 end
-local function addRows(rows,direct)
+local function addRows(rows,direct,destination,existing)
+    local results,seen=destination or results,existing or seen
     for _,item in ipairs(rows) do
         local id=tonumber(item.Id or item.id)
         local price=tonumber(item.Price or item.price or item.LowestPrice or item.lowestPrice)
@@ -1895,7 +2094,8 @@ local function addRows(rows,direct)
         local kind=shop.assetType(item.AssetType or item.AssetTypeId or item.assetType)
         local parts=item.BundledItems or item.bundledItems or item.Items
         local e
-        local allowed=direct or (priceStatus~="Off Sale" and priceStatus~="OffSale"
+        local unavailable=priceStatus=="Off Sale" or priceStatus=="OffSale"
+        local allowed=direct or ((not unavailable or shop.includeOff)
             and (shop.group~=32 or price==0))
         if id and id>0 and allowed then
             if product=="Bundle" then
@@ -1913,9 +2113,21 @@ local function addRows(rows,direct)
             end
         end
         if e and not seen[e.id] then
+            if e.bundled then
+                -- Drop unused nested metadata before retaining long catalog feeds.
+                local compact={}
+                for _,v in ipairs(e.bundled) do
+                    local code=v.AssetType or v.assetType or v.AssetTypeId
+                    if code and (v.Type or v.type)~="UserOutfit" then
+                        compact[#compact+1]={Id=v.Id or v.id,AssetType=code,Name=v.Name or v.name}
+                    end
+                end
+                e.bundled=compact
+            end
             seen[e.id]=true
             e.title=item.Name or item.name or tostring(id)
             e.price=price
+            e.offSale=unavailable
             results[#results+1]=e
         end
     end
@@ -1953,65 +2165,1154 @@ function shop.lookup(word)
     end
     return details(bundle and "Bundle" or "Asset")
 end
--- Public catalog IDs for search outages. Prices and availability can change.
-shop.samples={
-    [18]={
-        {Name="Elder Animation Package",Id=48,ItemType="Bundle",BundleType=2,BundledItems={{Id=892268340,AssetType=51},{Id=892267099,AssetType=55},{Id=892265784,AssetType=53},{Id=892267917,AssetType=52},{Id=892267521,AssetType=50},{Id=892269341,AssetType=48},{Id=892268710,AssetType=54}}},
-        {Name="Pirate Animation Package",Id=55,ItemType="Bundle",BundleType=2,BundledItems={{Id=837024662,AssetType=51},{Id=837023892,AssetType=55},{Id=837023444,AssetType=53},{Id=837024350,AssetType=52},{Id=837024147,AssetType=50},{Id=837025325,AssetType=48},{Id=837025054,AssetType=54}}},
-        {Name="Cartoony Animation Package",Id=56,ItemType="Bundle",BundleType=2,BundledItems={{Id=837011741,AssetType=51},{Id=837010234,AssetType=55},{Id=837009922,AssetType=53},{Id=837011171,AssetType=52},{Id=837010685,AssetType=50},{Id=837013990,AssetType=48},{Id=837012509,AssetType=54}}},
-        {Name="Mage Animation Package",Id=63,ItemType="Bundle",BundleType=2,BundledItems={{Id=754637456,AssetType=51},{Id=754636298,AssetType=55},{Id=754635032,AssetType=53},{Id=754637084,AssetType=52},{Id=754636589,AssetType=50},{Id=754639239,AssetType=48},{Id=754638471,AssetType=54}}},
-        {Name="Knight Animation Package",Id=68,ItemType="Bundle",BundleType=2,BundledItems={{Id=734327140,AssetType=51},{Id=734326330,AssetType=55},{Id=734325948,AssetType=53},{Id=734326930,AssetType=52},{Id=734326679,AssetType=50},{Id=734329002,AssetType=48},{Id=734327363,AssetType=54}}},
-        {Name="Ninja Animation Package",Id=75,ItemType="Bundle",BundleType=2,BundledItems={{Id=658832408,AssetType=51},{Id=658831143,AssetType=55},{Id=658830056,AssetType=53},{Id=658832070,AssetType=52},{Id=658831500,AssetType=50},{Id=658833139,AssetType=48},{Id=658832807,AssetType=54}}},
-        {Name="Levitation Animation Pack",Id=79,ItemType="Bundle",BundleType=2,BundledItems={{Id=619542203,AssetType=51},{Id=619544080,AssetType=55},{Id=619543231,AssetType=53},{Id=619542888,AssetType=52},{Id=619541867,AssetType=50},{Id=619541458,AssetType=48},{Id=619543721,AssetType=54}}},
-        {Name="adidas Community Animation Pack",Id=2623795,Price=300,ItemType="Bundle",BundleType=2,BundledItems={{Id=126354114956642,AssetType=51},{Id=106810508343012,AssetType=55},{Id=124765145869332,AssetType=53},{Id=115715495289805,AssetType=52},{Id=93993406355955,AssetType=50},{Id=123695349157584,AssetType=48},{Id=106537993816942,AssetType=54}}},
-        {Name="Cyberpsycho Glitch Pack",Id=222841386035460,Price=300,ItemType="Bundle",BundleType=2,BundledItems={{Id=119746358129482,AssetType=51},{Id=100111337369366,AssetType=55},{Id=80582666965985,AssetType=53},{Id=101553124918760,AssetType=52},{Id=100284631246078,AssetType=50},{Id=91302282894680,AssetType=48},{Id=73932254515337,AssetType=54}}},
-        {Name="Rthro Animation Package",Id=356,Price=0,ItemType="Bundle",BundleType=2,BundledItems={{Id=2510235063,AssetType=51},{Id=2510242378,AssetType=55},{Id=2510238627,AssetType=53},{Id=2510236649,AssetType=52},{Id=2510233257,AssetType=50},{Id=2510230574,AssetType=48},{Id=2510240941,AssetType=54}}},
-        {Name="Vibing Animation Pack",Id=118197814212593,Price=300,ItemType="Bundle",BundleType=2,BundledItems={{Id=83722924052224,AssetType=51},{Id=78358136553727,AssetType=55},{Id=89671418002934,AssetType=53},{Id=121746049115978,AssetType=52},{Id=95160187466407,AssetType=50},{Id=137813014236039,AssetType=48},{Id=133326424619130,AssetType=54}}},
-        {Name="Cute Wave Animation Pack",Id=43226236383957,Price=300,ItemType="Bundle",BundleType=2,BundledItems={{Id=110604733161954,AssetType=51},{Id=105983703270796,AssetType=55},{Id=132565671235504,AssetType=53},{Id=75211096170063,AssetType=52},{Id=88582791671646,AssetType=50},{Id=134283157573581,AssetType=48},{Id=72620812593886,AssetType=54}}}
-    },
-    [19]={
-        {Name="Salute",Id=3360689775,Price=0,ItemType="Asset",AssetType=61},
-        {Name="Applaud",Id=5915779043,Price=0,ItemType="Asset",AssetType=61},
-        {Name="Tilt",Id=3360692915,Price=0,ItemType="Asset",AssetType=61},
-        {Name="Balenci - Shoot",Id=89598007624288,Price=55,ItemType="Asset",AssetType=61},
-        {Name="Jamal Brazil Groove",Id=104131847054135,Price=55,ItemType="Asset",AssetType=61},
-        {Name="Endless Aura Floating",Id=106708015414624,Price=55,ItemType="Asset",AssetType=61},
-        {Name="headbop edit [OG]",Id=87668650071869,Price=55,ItemType="Asset",AssetType=61},
-        {Name="Needy Roll Wave Dance",Id=88522952970107,Price=55,ItemType="Asset",AssetType=61},
-        {Name="Wall Phase (GLITCH)",Id=79017619155911,Price=55,ItemType="Asset",AssetType=61},
-        {Name="Godly Aura fly pose idle",Id=76361248833307,Price=55,ItemType="Asset",AssetType=61},
-        {Name="Toc Toc Midas Dance",Id=78563142672686,Price=55,ItemType="Asset",AssetType=61},
-        {Name="low cortisol pookie bear",Id=126680028271116,Price=55,ItemType="Asset",AssetType=61},
-        {Name="Christmas Winter Ice Skating",Id=140700426367366,Price=55,ItemType="Asset",AssetType=61},
-        {Name="🔥 I got that feeling 🔥",Id=96908245529644,Price=55,ItemType="Asset",AssetType=61},
-        {Name="💀MM2 Fake Dead",Id=132384701706046,Price=55,ItemType="Asset",AssetType=61},
-        {Name="Angry Bunny Stomp",Id=129137631307251,Price=55,ItemType="Asset",AssetType=61},
-        {Name="Paris Bop",Id=80157425764591,Price=55,ItemType="Asset",AssetType=61},
-        {Name="Needy V sit Split Drop",Id=125834937067780,Price=55,ItemType="Asset",AssetType=61},
-        {Name="Psycho Teddy",Id=95325218641213,Price=55,ItemType="Asset",AssetType=61},
-        {Name="ʚ ︵  adorable princess sitting pose",Id=75300958972158,Price=55,ItemType="Asset",AssetType=61},
-        {Name="peaceful balance",Id=127949204568787,Price=55,ItemType="Asset",AssetType=61},
-        {Name="Invisible",Id=110348711077449,Price=55,ItemType="Asset",AssetType=61},
-        {Name="ReDreaming Angel - Angels of Delusion Dance ZZZ",Id=87891628617367,Price=55,ItemType="Asset",AssetType=61},
-        {Name="Popular",Id=71302743123422,Price=55,ItemType="Asset",AssetType=61},
-        {Name="You’re Under Arrest - ILLIT (Part 1 Chorus)",Id=96840108562842,Price=55,ItemType="Asset",AssetType=61}
-    },
-    [20]={
-        {Name="Silly Fun",Id=299652,Price=0,ItemType="Bundle",BundleType=4,BundledItems={{Id=15938951781,AssetType=79},{Id=15938951885,AssetType=78}}},
-        {Name="Man Face",Id=949,Price=0,ItemType="Bundle",BundleType=4,BundledItems={{Id=10725826963,AssetType=79},{Id=10725833199,AssetType=78}}},
-        {Name="Check It",Id=968,Price=0,ItemType="Bundle",BundleType=4,BundledItems={{Id=11308945948,AssetType=79},{Id=11308935548,AssetType=78}}},
-        {Name="Woman Face",Id=948,Price=0,ItemType="Bundle",BundleType=4,BundledItems={{Id=10725626210,AssetType=79},{Id=10725638029,AssetType=78}}}
-    },
-}
-function shop.offline(group,word,filter)
-    local shelf=shop.samples[group]
-    if not shelf then return end
-    local matches={}
-    for _,v in ipairs(shelf) do
-        if v.Name:lower():find(word:lower(),1,true) then matches[#matches+1]=v end
+-- Recommendations are a temporary sub-list. Preserve the search cursor and
+-- scroll offset so returning to a long list never re-requests earlier pages.
+function shop.recommend()
+    menu.Visible=false
+    if tab~="catalog" or closing then return end
+    if shop.split then status("Bấm Trở lại trước khi tìm gợi ý khác.") return end
+    local entry,token=selected,request
+    if not (entry.assetId or entry.bundleId or type(entry.id)=="number") then
+        status("Chọn một món hoặc một bộ từ Catalog trước.",true)
+        return
     end
-    if filter==4 then table.sort(matches,function(a,b) return (a.Price or math.huge)<(b.Price or math.huge) end) end
-    addRows(matches)
+    local list,known={},{[entry.id]=true}
+    status("Đang tìm món tương tự…")
+    local ok,err=pcall(function()
+        local api=game:GetService("AvatarEditorService")
+        local rows={}
+        if entry.assetId then
+            for _,v in ipairs(api:GetRecommendedAssetsAsync(Enum.AvatarAssetType[entry.kind],entry.assetId)) do
+                local item,product=v.Item or v,v.Product or {}
+                rows[#rows+1]={ItemType="Asset",Id=item.AssetId or item.Id,Name=item.Name,
+                    AssetType=item.AssetType or item.AssetTypeId or entry.kind,
+                    Price=product.IsFree and 0 or item.Price or product.PriceInRobux,
+                    PriceStatus=product.IsForSale==false and "OffSale" or nil}
+            end
+        else
+            for _,v in ipairs(api:GetRecommendedBundlesAsync(entry.bundleId or entry.id)) do
+                local product=v.Product or {}
+                rows[#rows+1]={ItemType="Bundle",Id=v.Id,Name=v.Name,BundleType=v.BundleType,
+                    BundledItems=v.Items,Price=product.PriceInRobux,
+                    PriceStatus=product.IsForSale==false and "OffSale" or nil}
+            end
+        end
+        addRows(rows,false,list,known)
+    end)
+    if token~=request or closing or selected~=entry or tab~="catalog" or shop.split then return end
+    if not ok then issue("Gợi ý",err) return end
+    if #list==0 then status("Roblox chưa gợi ý thêm cho món này.") return end
+    shop.split={entry=entry,scroll=grid.CanvasPosition.Y}
+    selected=list[1]
+    render(list,true)
+    status(#list.." gợi ý từ Roblox")
+end
+shop.related.Activated:Connect(shop.recommend)
+-- Compact public metadata only. Decode bundle members only on the requested
+-- page. Meshes, clothes and animations still come from Roblox.
+shop.index=[==[
+b2|48|300|0|0|51:892268340,55:892267099,53:892265784,52:892267917,50:892267521,48:892269341,54:892268710,0:132923214|Elder Animation Package
+b1|51|500|0|0|29:880480242,28:880480905,30:880481515,31:880482189,27:880483171,8:880484135,0:132923217|Dragon Lord
+b2|55|750|0|0|51:837024662,55:837023892,53:837023444,52:837024350,50:837024147,48:837025325,54:837025054,0:132923221|Pirate Animation Package
+b2|56|300|0|0|51:837011741,55:837010234,53:837009922,52:837011171,50:837010685,48:837013990,54:837012509,0:131830024|Cartoony Animation Package
+b1|57|5000|0|0|29:835773716,28:835774674,30:835775204,31:835775885,27:835776319,41:835777026,0:132923222|Ten Million Robux Man
+b2|63|300|1313056|17757|51:754637456,55:754636298,53:754635032,52:754637084,50:754636589,48:754639239,54:754638471,0:131830026|Mage Animation Package
+b2|68|500|0|0|51:734327140,55:734326330,53:734325948,52:734326930,50:734326679,48:734329002,54:734327363,0:131830028|Knight Animation Package
+b1|69|300|0|0|19:718245473,8:718247234,29:718248682,28:718249147,30:718249642,31:718250119,27:718250893,0:132923231|TechnoWizard
+b1|71|175|0|0|29:717372780,28:717373536,30:717373888,31:717374452,27:717375183,41:717372448,0:132923233|Wild Starr
+b1|72|1000|0|0|29:689353667,28:689354372,30:689354916,31:689355509,27:689356325,8:689357409,0:131830029|BattleBot 5000
+b2|75|750|0|0|51:658832408,55:658831143,53:658830056,52:658832070,50:658831500,48:658833139,54:658832807,0:131830031|Ninja Animation Package
+b1|76|500|0|0|8:658806514,19:658805662,29:658809058,28:658810188,30:658810644,31:658812155,27:658817436,0:132923237|Flame Guard General
+b2|79|1000|0|0|51:619542203,55:619544080,53:619543231,52:619542888,50:619541867,48:619541458,54:619543721,0:131830032|Levitation Animation Pack
+b1|192|17000|0|0|29:139607570,28:139607625,30:139607673,31:139607718,27:139607770,8:139610147,0:131929437|Korblox Deathspeaker
+b1|345|800|0|0|29:2506420330,30:2506421603,28:2506422651,31:2506424038,27:2506424984,48:2510230574,50:2510233257,51:2510235063,52:2510236649,53:2510238627,54:2510240941,55:2510242378,8:2510396714,0:320978073,0:6116264866944350,78:107336847577883,79:126671480788251|Wanted Desperado
+b1|301|600|0|0|28:30255487,29:30255524,30:30255545,31:30255578,27:30255460,0:131929566|The Katana Kid
+b1|302|700|0|0|27:29413338,28:29413371,29:29413410,30:29413442,31:29413476,0:131929567|Thane of the Fen
+b1|303|350|0|0|27:28675908,28:28675922,29:28675959,30:28675988,31:28676017,0:131929568|Magnabot
+b1|304|175|0|0|27:28279160,28:28279217,29:28279859,30:28279894,31:28279938,0:131929569|CoolKid McAwesome
+b1|305|300|0|0|27:28269799,28:28269842,29:28269868,30:28269916,31:28269977,0:131929570|Spaceman
+b1|306|400|0|0|27:27847359,28:27847382,29:27847412,30:27847445,31:27847473,0:131929571|Pirate Swashbuckler
+b1|307|175|0|0|27:27493604,28:27493629,29:27493648,30:27493683,31:27493718,0:131929572|Tentacled Alien
+b1|308|175|0|0|28:27402580,27:27402546,29:27402641,30:27402714,31:27402742,0:131929573|Action Figure
+b1|309|175|0|0|27:27132957,28:27132990,29:27133013,30:27133040,31:27133055,0:131929574|Bear Suit
+b1|310|500|0|0|27:27121265,28:27121306,29:27121353,30:27121393,31:27121432,0:131929575|Mr. Roboto
+b1|316|1000|0|0|29:2261885812,28:2261889458,30:2261890704,31:2261891808,27:2261892873,8:2261884342,19:2261881814,0:146986147|Typhinius the Gatekeeper
+b1|346|800|0|0|29:2506459261,30:2506461105,28:2506463313,31:2506464601,27:2506465366,41:2506468806,48:2510230574,50:2510233257,51:2510235063,52:2510236649,53:2510238627,54:2510240941,55:2510242378,0:320983117,0:5304952744488215,78:109717995785296,79:99017371897019|Barb the Barbarian
+b1|347|1200|0|0|29:2506713855,30:2506715959,28:2506717119,31:2506718673,27:2506719786,8:2506723543,48:2510230574,50:2510233257,51:2510235063,52:2510236649,53:2510238627,54:2510240941,55:2510242378,0:320988137,0:6632711630734912,79:77947704881762,78:76936371685147|Knight of Splintered Skies Ascendant
+b1|348|800|0|0|29:2506728252,30:2506729378,28:2506730315,31:2506731576,27:2506732473,8:2506735110,48:2510230574,50:2510233257,51:2510235063,52:2510236649,53:2510238627,54:2510240941,55:2510242378,0:320993170,0:6446869382142607,79:126926134325800,78:103894103475256|Warhound Class B-1
+b1|349|500|0|0|29:2506784220,30:2506785182,28:2506785952,31:2506786432,27:2506787021,8:2506789240,42:2506790618,48:2510230574,50:2510233257,51:2510235063,52:2510236649,53:2510238627,54:2510240941,55:2510242378,0:320998366,0:6619310116206977,79:129052570783840,78:135074637659858|Police Officer Nash
+b1|350|600|0|0|29:2510127833,30:2510128993,28:2510130307,31:2510131428,27:2510132307,8:2510126544,48:2510230574,50:2510233257,51:2510235063,52:2510236649,53:2510238627,54:2510240941,55:2510242378,0:321004138,0:5294118021698874,78:75928620283636,79:139615700952753|Dark Age Apprentice
+b1|351|500|0|0|41:2510145007,29:2510146251,30:2510148119,28:2510151347,31:2510152853,27:2510154576,48:2510230574,50:2510233257,51:2510235063,52:2510236649,53:2510238627,54:2510240941,55:2510242378,0:321009988,0:5958560083262669,79:98496735172243,78:86149892743797|Dr. Lauren, Artifact Excavator
+b1|352|550|0|0|29:2510235573,30:2510237468,28:2510239052,31:2510240753,27:2510241887,48:2510230574,50:2510233257,51:2510235063,52:2510236649,53:2510238627,54:2510240941,55:2510242378,0:321311535,0:5993752915273081,79:73793301149551,78:114110315314206|Bionic Ninja
+b1|353|250|0|0|29:2510260686,30:2510269155,28:2510270282,31:2510271496,27:2510272577,41:2510274573,48:2510230574,50:2510233257,51:2510235063,52:2510236649,53:2510238627,54:2510240941,55:2510242378,0:321308434,79:15057840947,0:23452394585,78:91105009347610|Skelly
+b1|354|500|0|0|29:2510291447,30:2510293337,28:2510294914,31:2510296479,27:2510297717,8:2510302180,48:2510230574,50:2510233257,51:2510235063,52:2510236649,53:2510238627,54:2510240941,55:2510242378,0:321306241,0:4596844383957995,78:96883328123117,79:100717938835635|Knight of Chivalry
+b1|355|500|0|0|29:2510316699,30:2510321585,28:2510323057,31:2510325715,27:2510327563,41:2510334624,48:2510230574,50:2510233257,51:2510235063,52:2510236649,53:2510238627,54:2510240941,55:2510242378,0:321300926,0:5448044366907072,78:106029353246709,79:92820783002396|Elf Guardian of the Northern Border
+b4|299652|0|178255|19732|79:15938951781,78:15938951885,0:25696513671|Silly Fun
+b1|126|0|5928300|17757|11:301809996,12:301811279,41:301819845,43:301820684,29:301824684,28:301825492,30:301825699,31:301825891,27:301826032,0:131830047,0:18087730441,78:14532855772,79:14532846222|John
+b4|949|0|361760|19230|79:10725826963,78:10725833199,76:10725837187,0:11166682528|Man Face
+a67|7192553841|0|499243|18841||Zip Hoodie - Black
+a68|9240757332|0|306959|19082||Knit Sweater - Black
+a66|6984763785|0|344061|18799||Casual Sweats - Black
+a41|1103003368|0|2400665|17452||Orange Beanie with Black Hair
+a8|417457461|0|830836|16942||ROBLOX 'R' Baseball Cap
+a41|2956239660|0|2775544|17968||Belle Of Belfast Long Red Hair
+a61|3360689775|0|1830698|18071||Salute
+b3|872|0|394386|19067|70:7193165925,71:7193166879,0:3340373818072266|Roblox Sneakers - Gray
+a41|451221329|0|2490362|16990||True Blue Hair
+b1|130|0|1606177|17757|11:301806786,12:301810423,41:301818464,42:301820310,29:301822804,28:301822975,30:301823492,31:301823806,27:301824116,0:131929365,79:12930215322,78:12930193545,0:23452353640|Lin
+a8|607702162|0|1030823|17176||Roblox Baseball Cap
+a61|5915779043|0|1091368|18570||Applaud
+a42|376527500|0|632473|16862||Orange Shades
+b1|589|0|2583287|18212|29:4381815211,30:4381817635,28:4381819685,31:4381821661,27:4381823417,8:4381828509,46:4381832739,48:2510230574,51:2510235063,50:2510233257,52:2510236649,53:2510238627,54:2510240941,55:2510242378,0:1704895554,79:12724232885,78:10647852134,0:23452511817|Junkbot
+a43|18112476810|0|147701|19892||User Ads Backstage Pass
+b1|605|0|793861|18288|29:4637116155,30:4637242166,28:4637242874,27:4637244207,41:4637254498,11:4637596615,12:4637601297,48:2510230574,51:2510235063,50:2510233257,52:2510236649,53:2510238627,54:2510240941,55:2510242378,31:4637243648,0:2219390889,79:11822635053,78:11822637523,76:11822640407,0:23452532337|Dennis
+a43|18112503797|0|227043|19892||Living Art: User Ads
+a66|9120251003|0|250842|19067||Wetsuit Pants - Black
+b4|968|0|136033|19283|79:11308945948,78:11308935548,76:11308949065,0:11685920016|Check It
+a61|3360692915|0|1359904|18071||Tilt
+b1|338|0|2220632|17821|29:2493559059,30:2493559856,27:2493586650,8:2493590711,31:2493776828,28:2493786076,48:2510230574,50:2510233257,51:2510235063,52:2510236649,53:2510238627,54:2510240941,55:2510242378,0:320912307,0:6657648211601613,79:137831860413813,78:93547411709462|Knights of Redcliff: Paladin
+b1|125|0|2402081|17757|11:301810204,12:301811432,41:301819935,42:301820724,29:301824684,28:301825492,30:301825699,31:301825891,27:301826032,0:131830046,0:18087730441,79:14532846222,78:14532855772|Oakley
+b3|896|0|215224|19109|70:9482987287,71:9482991343,0:3360714190049562|Sneakers - White
+a43|376527115|0|854011|16862||Jade Necklace with Shell Pendant
+b1|282|0|557653|17757|27:48474356,41:48474294,0:131929545|ROBLOX Girl
+b1|127|0|1110124|17757|11:301809497,12:301811027,41:301819154,42:301820642,29:301824684,28:301825492,30:301825699,31:301825891,27:301826032,0:131830048,0:18087730441,79:14532846222,78:14532855772|Casey
+b4|948|0|361171|19230|79:10725626210,78:10725638029,76:10725634831,0:11166516435|Woman Face
+a8|2646473721|0|493836|17878||Roblox Visor
+a8|607700713|0|465241|17176||Roblox Logo Visor
+a8|1772336109|0|553106|17665||Down to Earth Hair
+a8|48474313|0|333710|15056||Red Roblox Cap
+a8|617605556|0|790738|17184||Medieval Hood of Mystery
+a8|4819740796|0|930427|18346||Robox
+a8|3403874988|0|221117|18079||The Encierro Cap
+a8|97391349903076|0|16206|20795||Podori Mascot Head
+a42|376526673|0|1643733|16862||Stylish Aviators
+a44|119934643965525|0|1209680|20607||Starwisp
+a8|4047554959|0|102798|18173||International Fedora - Brazil
+a8|3438342658|0|87662|18085||International Fedora - Argentina
+a8|3992084515|0|64586|18166||International Fedora - Vietnam
+a8|4324158403|0|29174|18207||International Fedora - Japan
+a8|3033910400|0|63604|17990||International Fedora - Germany
+a8|4094878701|0|77019|18179||International Fedora - Mexico
+a8|3662265036|0|52360|18123||International Fedora - Indonesia
+a8|4489239608|0|38189|18235||International Fedora - United Kingdom
+a8|4391384843|0|68889|18216||International Fedora - Russia
+a8|3443038622|0|51758|18086||International Fedora - Peru
+a8|3033908130|0|78627|17990||International Fedora - France
+a8|4246228452|0|30979|18198||International Fedora - Spain
+a8|3499972183|0|39458|18096||International Fedora - Colombia
+a8|3940375351|0|63046|18159||International Fedora - Philippines
+a61|89598007624288|55|45293|20759||Balenci - Shoot
+a61|104131847054135|55|449811|20518||Jamal Brazil Groove
+a61|106708015414624|55|380560|20406||Endless Aura Floating
+b2|2623795|300|3027020|20245|51:126354114956642,55:106810508343012,53:124765145869332,52:115715495289805,50:93993406355955,48:123695349157584,54:106537993816942,0:3839701361087310|adidas Community Animation Pack
+a61|87668650071869|55|14598|20756||headbop edit [OG]
+b2|222841386035460|300|141831|20773|51:119746358129482,55:100111337369366,53:80582666965985,52:101553124918760,50:100284631246078,48:91302282894680,54:73932254515337,0:5266879510242481|Cyberpsycho Glitch Pack
+a61|88522952970107|55|24566|20755||Needy Roll Wave Dance
+b2|356|0|1413738|17827|51:2510235063,55:2510242378,53:2510238627,52:2510236649,50:2510233257,48:2510230574,54:2510240941,0:327051961|Rthro Animation Package
+a61|79017619155911|55|146425|20504||Wall Phase (GLITCH)
+a61|76361248833307|55|314088|20389||Godly Aura fly pose idle
+b2|118197814212593|300|30842|20722|51:83722924052224,55:78358136553727,53:89671418002934,52:121746049115978,50:95160187466407,48:137813014236039,54:133326424619130,0:6501521929012534|Vibing Animation Pack
+a61|78563142672686|55|12188|20756||Toc Toc Midas Dance
+a61|126680028271116|55|52305|20544||low cortisol pookie bear
+a61|140700426367366|55|15694|20742||Christmas Winter Ice Skating
+b2|43226236383957|300|134709|20683|51:110604733161954,55:105983703270796,53:132565671235504,52:75211096170063,50:88582791671646,48:134283157573581,54:72620812593886,0:6129476183113542|Cute Wave Animation Pack
+a61|96908245529644|55|71649|20663||🔥 I got that feeling 🔥
+a61|132384701706046|55|258283|20308||💀MM2 Fake Dead
+a61|129137631307251|55|26956|20766||Angry Bunny Stomp
+a61|80157425764591|55|15423|20711||Paris Bop
+a61|125834937067780|55|15253|20774||Needy V sit Split Drop
+a61|95325218641213|55|281426|20606||Psycho Teddy
+a61|75300958972158|55|34569|20727||ʚ ︵ adorable princess sitting pose
+a61|127949204568787|55|9698|20684||peaceful balance
+a61|110348711077449|55|75025|20371||Invisible
+a61|87891628617367|55|78208|20715||ReDreaming Angel - Angels of Delusion Dance ZZZ
+a61|71302743123422|55|254789|20307||Popular
+a61|96840108562842|55|32006|20749||You’re Under Arrest - ILLIT (Part 1 Chorus)
+a66|7192664790|0|222577|18841||Casual Sweats - Gray
+a72|9240776381|0|214200|19082||Long Ruffle Skirt - White
+a66|6984740059|0|180028|18799||Cargo Pants - Brown
+a65|9240752338|0|315743|19082||Tie-Front Top - White
+a67|7192549218|0|164899|18841||Leather Jacket - Black
+b3|894|0|125379|19109|70:9481782649,71:9481786623,0:3632950290010607|Canvas Shoes - White
+a67|8516620262|0|79936|19003||Hooded Jacket - Gray
+a67|8648380153|0|232113|19018||Trench Coat - White
+a64|7178736794|0|227455|18839||Roblox T-Shirt - Black
+a68|6984769289|0|160445|18799||Knit Sweater - Beige
+a66|7192681239|0|87273|18841||Textured Leather Pants - White
+a64|9112474888|0|79668|19067||Basic T-Shirt - Gray
+a69|7192685245|0|46608|18841||Floral Swim Trunks - Blue
+a64|9120031517|0|139026|19067||Baseball Long Sleeve - B&W
+a67|8516609675|0|148028|19003||Denim Jacket - Light Wash
+a67|8648389231|0|132048|19018||Zip Hoodie - Teal
+a69|9174391966|0|147535|19074||Bermuda Shorts - Black
+a67|8516612751|0|102821|19003||Denim Jacket - White
+a64|7178737816|0|72550|18839||Roblox T-Shirt - White
+b3|905|0|55977|19110|70:9483690316,71:9483697460,0:579611300949289|Canvas Shoes - Gray
+a68|9240758221|0|68602|19082||Knit Sweater - Gray
+a66|8721985925|0|57902|19026||Motorcycle Pants - Brown
+a64|7178740556|0|137455|18839||Baseball Long Sleeve - Red
+a69|9274635732|0|27050|19085||Floral Swim Trunks - White
+a2|1260428|0|41514|13859||Guitar Hero 2 Logo
+a2|1487756|0|32150|13945||hong kong
+a2|1351714|0|61507|13898||blinggg
+a2|1376925|0|147176|13908||penguin hoodie
+a2|1447844|0|26536|13933||i like pie
+a2|1377799|0|27930|13908||Film Negative Feather of Future Indians
+a2|1683887|0|49612|13980||LOL Wut
+a2|1755962|0|28309|13988||c
+a2|1719488|0|73479|13984||Scatman Johns Vest
+a2|1771625|0|7597|13989||#
+a2|1755956|0|16426|13988||b
+a2|1633019|0|8272|13974||You can have it for free
+a2|1751311|0|25503|13988||Crystal Skeleton
+a2|1627363|0|33534|13974||wool hood So cute X3 FREEEE!
+a2|1649722|0|48518|13976||Black/Yellow Smiley!
+a2|1679984|0|8762|13980||scribblesmiley
+a2|1639361|0|19762|13975||Cyber Suit30
+a2|1000003|0|35631|13580||Smiley Flower
+a2|1431511|0|15465|13928||ninja shirt
+a2|1036727|0|75349|13682||Erik Is My Hero
+a2|1662730|0|14166|13977||Carl1
+a2|1422429|0|3870|13925||random picture
+a2|1653633|0|7888|13976||Verified shirt
+a2|1739292|0|13032|13986||pizza shirt*transparent*+free
+a2|1403497|0|7009|13918||Seahawks Jersey.jpg
+a2|17578965036|0|36587|19865||The Classic VIP
+a2|1639359|0|5573|13975||Cyber Suit31
+a2|1683028|0|10099|13980||Mummy Shirt
+a2|1736470|0|2834|13986||Link
+a2|1736473|0|7265|13986||wolf link!
+a2|1323373|0|4834|13885||black shirt of pawnage
+a2|1573748|0|16386|13966||O RLY? Shirt
+a2|1546452|0|12205|13960||ROBLOX Band Fan shirt (FREE)
+a2|1563394|0|7918|13963||Staff Shirt (Telamon)
+a2|1362114|0|5327|13902||Sparta_Sign_by_discipleofmalice.jpg
+a2|1465716|0|3201|13939||Happy Lemon
+a2|1499270|0|3883|13947||Bomber Jacket
+a2|1649596|0|5508|13976||who ever bot this shirt thank you
+a2|1705783|0|11454|13982||Halloween Tails
+a2|1575242|0|3518|13966||Space
+a2|1643723|0|4538|13975||Its tainsparent
+a2|1625499|0|5249|13974||magnetic atmosfhere
+a2|1650495|0|7295|13976||black and red
+a2|1475939|0|16316|13942||Noob shirt
+a2|1659666|0|3940|13977||super ultra donation
+a2|1740230|0|653|13986||supersquierl
+a2|1591061|0|32283|13969||Cute Wolf
+a2|1609662|0|2406|13972||W.W.EMPLOYEE(WINCORP WORLD)
+a2|1730878|0|4968|13985||FFA Club Shirt 2
+a2|1673019|0|5734|13979||#######
+a2|1731625|0|5197|13985||bluesteel shirt
+a2|1683388|0|7029|13980||Sonic
+a2|1778656|0|4672|13990||[ Content Deleted ]
+a2|1639518|0|4796|13975||Cyber #####
+a2|1662637|0|3870|13977||#######
+a2|1589365|0|4208|13969||350 z
+a2|1779994|0|4679|13990||[ Content Deleted ]
+a2|1567847|0|3366|13964||######## #### #######
+a2|1364366|0|2340|13903||fancy pants character
+a2|1633333|0|5094|13974||Toasty!
+a2|1600528|0|4202|13971||Mariostrikers Uniform
+a2|1419145|0|4813|13925||tristan11s shirt of ownage
+a2|1603782|0|5968|13971||"OMG PURPLE" Admin Badge - N.T.
+a2|1799396|0|2676|13992||Custom Shirt For FriendKing
+a2|1417069|0|3119|13924||ELECTRIC GUITAR
+a2|1662700|0|1245|13977||#####
+a2|1498448|0|2270|13947||my 2nd signiture shirt
+a2|1445674|0|915|13932||##### #######
+a2|1299460|0|4052|13876||Element Logo (Transparent)!
+a2|1485056|0|12663|13944||Dark Super Sonic
+a2|1700186|0|4738|13982||do the dew!
+a2|1773005|0|1616|13989||TrophyStand AdminShirt
+a2|1389282|0|2008|13912||Me with dragon shirt
+a2|1747324|0|3328|13987||silver the hedgehog
+a2|1639327|0|5646|13975||Cyber Suit35
+a2|1603736|0|5759|13971||"Stone" Admin Badge - No Transparency
+a2|1789607|0|1927|13991||screw
+a2|1575552|0|1120|13966||Garry Studio's ROCKS/Fan Shirt*FREE*
+a2|1582417|0|1741|13967||Objection de arimasu
+a2|1740755|0|4124|13986||Get a suit
+a2|1639424|0|8225|13975||Cyber Suit20
+a2|1671240|0|1489|13978||Herooftime101 Trading Card
+a2|1491622|0|1534|13946||sheild.jpg
+a2|1731317|0|1476|13985||FFA Club Shirt
+a2|1605324|0|2063|13971||Untitledfg-1
+a2|1634387|0|3426|13974||its good to eat ramen
+a2|1719595|0|4826|13984||C00L27 Trading Cards:Keith
+a2|23939248|0|3008|14684||Mr. Piggy
+a2|1720755|0|3775|13984||IMAG0023
+a2|1621982|0|12840|13973||Yellow Dragon of the Western Winds
+a11|607785314|0|2619744|17176||ROBLOX Jacket
+a11|3670737444|0|686078|18124||Roblox Shirt - Simple Pattern
+a11|144076358|0|3234613|16097||Blue and Black Motorcycle Shirt
+a11|398633584|0|2091974|16905||Denim Jacket with White Hoodie
+a11|382538059|0|655439|16875||Green Jersey
+a11|398635081|0|596271|16905||Blue Plaid Shirt
+a11|398634295|0|674563|16905||Pastel Starburst Top with Gray Jacket
+a11|4047886060|0|82670|18173||Purple and Teal Top
+a11|4047884939|0|259698|18173||My Favorite Pizza Shirt
+a11|4047884046|0|97348|18173||Guitar Tee with Black Jacket
+a11|144076436|0|1567785|16097||Grey Striped Shirt with Denim Jacket
+a11|382537702|0|541962|16875||Teal Shirt
+a11|382538295|0|495260|16875||Guitar Tee with Black Jacket
+a11|382537085|0|506270|16875||I <3 Pizza Shirt
+a11|78689422308727|5|135078|20170||Zompe ☠️
+a11|116020896530022|5|1946|20417||Christmas
+a11|6148885088|5|12019|18623||Christmas
+a11|17828041045|5|31828|19886||glorp alien cat
+a11|74526050770162|5|1935|20441||Christmas
+a11|114341248|5|29120|15824||black
+a11|98948415124436|5|151099|20226||vkei
+a11|121290662034472|5|100392|20087||Pinstripe Mafia Woman Vest Suit [+]
+a11|12142438478|5|92282|19370||suit
+a11|123193711263166|5|75402|20204||vkei
+a11|117636588721572|5|5863|20031||Christmas
+a11|90007798526113|5|41352|20123||Supreme x Umbro Track Jacket
+a11|124604403583635|5|143366|20129||black white polka dot lace corset sleeves y2k grey
+a11|90787762613314|5|9479|20511||McDonalds [+]
+a11|129483850477831|5|33338|20321||Boxing
+a11|97568866159741|5|5327|20581||Baddie
+a11|73955472607528|5|10793|20305||spiderman
+a11|13505652810|5|41431|19498||Pink Bape
+a11|121052388840520|5|42709|20244||vkei
+a11|118039569988230|5|15478|20030||christmas
+a11|13707005008|5|33237|19518||tech fleece
+a11|71456654300961|5|71588|19966||Black cute
+a11|16962629976|5|18824|19813||Suit
+a11|84535421752991|7|27912|20259||Baju putih polos kece
+a11|123939454789155|5|15107|20231||Alpinestars
+a11|13112718134|5|67215|19460||階層
+a11|110836283969137|5|5380|20583||Evade
+a11|8565346973|5|42316|19009||🤍 Maid Dress
+a11|11112380477|7|33239|19264||emo punk realistic sweater
+a11|91935913277701|5|16610|20186||vkei
+a11|12499718918|5|51260|19403||Crimson Red Shirt + Black Jacket
+a11|14650490740|7|31847|19601||Saitama (Pajamas) (+)
+a11|87960799387133|5|5466|20318||moe
+a11|18835449648|5|14391|19941||Y2k
+a11|4488962626|5|10408|18235||Christmas Santa 🎄
+a11|9580459045|5|101800|19120||Emo
+a11|12056153845|5|107559|19362||red y2k
+a11|8151831221|5|3654|18962||Christmas
+a11|17013631047|5|83060|19817||yabujin
+a11|14509680733|5|19452|19589||ChromeHearts Long Sleeve
+a11|79477522770221|10|17758|19983||White Sweater
+a11|18956574409|7|40676|19950||affliction (+)
+a11|15657011134|5|1194|19708||Midas
+a11|129802039941402|7|21825|20205||Monster [+]
+a11|8852871235|5|37367|19040||dark tribal cross zip
+a11|74397866309739|5|27654|20292||Light pink
+a11|15630817253|16|72948|19705||white baggy long sleeve tee matching set (m)
+a11|86210949347519|1|42898|20074||fluffy striped winter hood (tan ver) onesie
+a11|82966150195733|5|52217|20103||Black Tank Top
+a11|137732463728326|5|6266|20137||I <3 RIVALS T-Shirt
+a11|15827963687|8|45438|19723||deftones
+a11|131115293535335|5|37763|20377||Blue Stripe Shirt with Neck Tie (kalcer style)
+a11|75616138850894|5|80811|20193||Igari
+a11|137296265324812|5|5177|20521||Arenabot Top
+a11|12827520515|5|35587|19434||pusheen
+a11|8346103048|5|68876|18985||(AG) black overall w stripped shirt
+a11|104391054092017|5|3052|20681||Hoodie AC Milan Kaka
+a11|18274001828|7|59012|19904||pj shirt cat white black
+a11|74707712629633|5|31260|20076||Denim Tears
+a11|135923649521077|5|2271|20524||REAL MADRID
+a11|114902860011363|5|16435|20216||♰ vkei
+a11|129425755774013|5|45102|20276||vkei
+a11|12254851653|7|120834|19381||My Little Pony ✨🦄
+a11|123939037835229|5|5388|20533||BRASIL
+a11|100251058781132|5|94645|19994||Coquette
+a11|11896243862|5|16522|19349||Spiderman +
+a11|137243772675056|5|10357|20548||emo vamp stylish cute top
+a11|128218806099462|7|3848|20305||black tank top
+a11|12690748725|6|7931|19421||white
+a11|15544181341|5|691|19695||Santa
+a11|11788073556|5|9366|19336||Christmas !!
+a11|140071016806524|5|23802|20212||vkei
+a11|10752453625|7|112464|19233||grey and black striped sweater with rips
+a11|14170222665|5|92696|19561||cyber y2k vamp emo white long sleeve
+a11|9105941469|7|34438|19066||domo
+a11|82562481345785|5|3457|20583||ILLIT Iroha It's Me Outfit
+a12|398633812|0|2087712|16905||Black Jeans with White Shoes
+a12|398635338|0|1110537|16905||Ripped Skater Pants
+a12|398634487|0|2338088|16905||Beautiful You Jeans
+a12|144076760|0|2941882|16097||Dark Green Jeans
+a12|382538503|0|424080|16875||Black Jeans with Sneakers
+a12|382537950|0|289453|16875||Jean Shorts with White Shoes
+a12|382537569|0|372272|16875||Black Jeans
+a12|382537806|0|762030|16875||Jean Shorts
+a12|88270342307378|5|52462|20212||vkei
+a12|16368919769|5|117256|19767||true religion
+a12|74824141494444|5|6963|20540||blush
+a12|91321960147976|5|66751|20278||black pant
+a12|10546832797|5|125284|19214||Heart Boxers
+a12|100035890346155|5|27735|20340||vkei
+a12|16092670534|5|94297|19746||black and white pajamas
+a12|122830636856404|7|17773|20027||christmas
+a12|74827642361405|5|84509|20209||vkei
+a12|15901064855|5|76404|19729||black grunge dark y2k dh emo boy punk evade
+a12|6007998297|5|5031|18593||Christmas
+a12|4495391912|5|34013|18237||Christmas
+a12|13548452231|5|75770|19502||black hello kitty [-]
+a12|91151766440767|5|17909|20294||Black
+a12|8565793393|5|80464|19009||🐾 Cat Girl Maid outfit dress [-]
+a12|130827151216492|5|883|20409||CHRISTMAS ### ######### ### ######### ###
+a12|78744557958332|5|76870|20032||ugg shorts
+a12|8448024653|20|1771|18996||blue H
+a12|7235690794|5|64418|18849||socks
+a12|117436666145142|5|53733|20007||White pants
+a12|13063157758|5|35299|19456||Jogging Pants
+a12|71085196321861|5|798|20746||black white rockstar
+a12|16534673975|5|19001|19779||Y2K Retro Brown
+a12|72540935611469|5|37035|20287||vkei
+a12|114233303398328|10|53103|20344||denim skirt trendy tights warm winter boots
+a12|7085619259|5|105766|18820||y2k ok swag yay emo cyber grunge vamp aesthetic
+a12|131442680393622|5|24107|20314||Terno [-]
+a12|14782027873|5|135928|19615||Brown Fur Barbie Outdoor Winter Ushanka Russian
+a12|12598481285|5|158881|19412||cargo pants grey black star
+a12|11796311175|5|4263|19337||Christmas ❄
+a12|12719043468|5|40496|19424||Black
+a12|18167714254|7|57096|19897||Evade
+a12|15439791458|5|133775|19684||y2k white star da hood jeans outfit vkei
+a12|100619899265606|5|38700|20416||Blush
+a12|134545647601155|5|4160|20399||Christmas
+a12|7581780596|10|180644|18897||vamp emo cyber y2k streetwear grim rock evade vkei
+a12|14876830197|7|111309|19624||Mandraka baddie moe emo y2k
+a12|93431349455278|5|6258|20305||Spiderman
+a12|95982046269422|5|48675|20434||y2k denim shorts da hood 2000s leg warmers
+a12|11164834217|5|72574|19269||winter white leg warmers core xmas santa preppy
+a12|84282842939806|5|14755|20316||moe
+a12|110992506541382|5|45506|20276||moe
+a12|122127482236986|5|25250|20252||y2k Stylish Jeans
+a12|107228894253691|5|1801|20431||🎅 🦌 🎄 Christmas 🎅 🦌 🎄
+a12|14712307968|5|128080|19608||twilight
+a12|15439306507|5|178542|19684||spiderman red fit da hood vkei
+a12|5706164157|5|31492|18523||Black Shorts
+a12|18270430948|7|81786|19904||fall
+a12|115241092364153|5|68481|20219||panda-moe
+a12|13853180785|5|14395|19532||red
+a12|16086841833|5|31651|19745||blushy knees
+a12|121430187355487|5|70742|20004||igari ♡
+a12|14650507350|7|27161|19601||Saitama (Pajamas) (-)
+a12|72348963370854|5|5547|20554||Stylish black pants Y2K
+a12|99417565893310|5|94916|20403||igari
+a12|109868391000764|5|17452|20192||troll
+a12|99039943059733|5|891|20451||Christmas
+a12|129512336852435|5|5770|20521||Arenabot Bottom
+a12|82494012294976|5|7450|19990||云彩tights
+a12|18105944281|5|150277|19892||cutecore black bow leg warmers skirt emo goth y2k
+a12|13776596066|5|7617|19525||white
+a12|114591761733949|5|20557|20335||Shorts Black Socks
+a12|116066388451807|5|55187|20010||Forest Witch Black Gothic Dress
+a12|121322491543545|5|87651|20142||cute pink
+a12|17594411926|5|7250|19867||adidas Black Stripe Tracksuit Pants
+a12|95011091467628|5|10592|20532||School Skirt
+a12|11716488680|5|15177|19328||Christmas #### #####
+a12|78057194470944|5|25781|20087||igary shoujo coquette mori kei dollete softy y2k
+a12|106053917732585|5|637|20531||hello kitty
+a12|18449892780|5|68330|19916||affliction ★
+a12|89752559532073|5|4438|20191||vkei
+a12|15074051700|5|41627|19645||caution tape halloween
+a12|12698624409|5|68028|19421||ฅ^•ﻌ•^ฅ Kawaii Cat Black Overalls
+a12|111615104190591|5|3671|20518||Takis
+a12|85115451600281|5|257|20427||Natal
+a12|18449311995|5|8931|19916||Denim Tears
+a12|128796389643673|5|2232|20583||୨୧ polka dot
+a12|18613538415|7|37629|19927||smirched
+a12|78716090908217|5|462|20580||Femme Soule [-]
+a12|86133395917126|5|107590|20265||Mori kei matching outfit grow a garden (red)
+a12|13747635677|5|20937|19522||cutecore 🐇 🍼 🐾
+a12|98533176984990|5|5024|20477||moe
+a72|78748562746347|65|9151|20767||Y2K Fur Corset Dress w/ Leg Warmers (Red)
+a72|123656290162097|65|1013|20768||Snow Ruffle Skirt w/ Socks & Fur Boots (Red)
+a72|72164664040980|65|20979|20616||Grunge Ruffle Skirt w/ Fur Boots Outfit (Black)
+a72|92529435057921|120|5991|20766||Cute Fluffy Bunny Onesie w/ Slippers (Pink)
+a72|104354982948850|65|57541|20390||🍀Black Ruffle Skirt w Snow Fur Boots
+a72|124699781630053|115|1222|20781||MOG - Nana Gajah
+a72|109728976938775|120|799|20782||Keju_chicken hoodie
+a72|98624490299137|65|3870|20684||Goth Skirt
+a72|93141958221653|65|353|20758||Diva Distressed Denim Shorts Grey
+a72|72684200382975|120|3685|20434||Woman Christmas Outfit - Red
+a72|80697438634783|120|9859|20273||Sheikh Outfit White Kandura Thawb Traditional Arab
+a72|136108652738399|65|997|20057||Red Velvet Christmas Skirt w/ Snowflakes
+a72|120578835612720|120|5099|20359||♡ : cute ruffled lolita dress in pink
+a72|127794231182174|120|2141|20766||Cute Fluffy Bunny Onesie w/ Slippers (Black)
+a72|117513292124772|65|5361|20616||Grunge Ruffle Skirt w/ Fur Boots Outfit (Gray)
+a72|82621643784655|65|9498|20521||Cute White Ruffle Dress
+a72|127189992022768|120|1697|20361||Christmas
+a72|70627510333603|120|2034|20766||Cute Fluffy Bunny Onesie w/ Slippers (Light Blue)
+a72|119911794993363|65|6713|20632||White Ruffle Skirt Snow Boots Mini Chic Y2K Outfit
+a72|102197094624203|120|2970|20409||Christmas
+a72|92143850641387|170|1023|20772||Christmas
+a72|17343003426|65|47547|19843||Chibi Doll Mini Skirt
+a72|137872658986156|120|313|20787||Keju_Pop Art Pink
+a72|115889508876424|170|359|20783||Christmas
+a72|129958166809082|65|1374|20755||Chic Off Shoulder Puff Sleeve Dress (Dark Red)
+a72|90077475886421|60|6770|20563||Cute Layered Pink Doll Cat Skirt Outfit
+a72|93184339134629|120|8237|20528||♥Y2K Strap Top & Lowrise sweat pants set AllBlack♥
+a72|75838836746766|65|4036|20532||Skirt White Velvet Bows Layered Ruffle Mini Chic
+a72|102484115248618|120|1232|20767||Cute Christmas Dress in Red
+a72|121670349090248|65|1157|20753||Coquette Knit Skirt w/ Leg Warmers (Cream)
+a72|108008619072139|65|1227|20667||Y2K Bow Tiered Ruffle Mini Skirt (Brown)
+a72|100848827615798|75|2367|20644||Relaxed Baggy Streetwear Outfit (White Brown)
+a72|78232915382132|65|13041|20390||🍀Black Denim Skirt w Snow Fur Boots
+a72|116085390670362|65|19938|20390||🍀White Ruffle Skirt w Snow Fur Boots
+a72|89872257725735|65|4331|20548||Skirt Black Chic Layered Ruffle Mini Short Y2K
+a72|133004248908918|65|2442|20755||Chic Off Shoulder Puff Sleeve Dress (Dark Brown)
+a72|85026218352053|120|12366|20404||Christmas Teddy Elf Outfit
+a72|84523852430851|120|1513|20766||Cute Fluffy Bunny Onesie w/ Slippers (Lavender)
+a72|116550066609621|60|8966|20461||Cute White Ruffled Valentines Angel Dress
+a72|129031729251903|65|18556|20388||Skirt Black Fur Chic Layered Ruffle Mini Short Y2K
+a72|137767728330069|60|626|20726||Cute Fluffy Christmas Santa Dress in Red
+a72|70883233515457|65|905|20715||3.0 Pink Cute Ruffled Babydoll Dress Angel Doll
+a72|129569382294674|65|1371|20719||3.0 White Polka Dot Cute Ruffled Doll Angel Dress
+a72|125780009047814|65|744|20758||Black Y2K Goth Denim Shorts w/ Fur Boots Outfit
+a72|71773546173350|65|1446|20700||Denim Mini Skirt Blue Jean Y2K Chibi Chic Ribbons
+a72|87329049543286|120|352|20774||Velvet Ruffle Christmas Dress w/ Cape (Red)
+a72|115050492016861|120|1485|20651||Christmas Coquette GingerBread Dress
+a72|110664388730428|120|1502|20766||Cute Fluffy Bunny Onesie w/ Slippers (White)
+a72|136879345016683|65|547|20715||3.0 Red Cute Ruffled Babydoll Dress Angel Doll
+a72|113721458388519|120|15835|20612||Kawaii Pastel Outfit
+a72|82749333236492|120|3581|20566||Jew Outfit
+a72|93340818784732|120|1169|20660||Brown One Strap Denim Overall Outfit
+a72|138716903003645|65|1025|20605||Skirt White Chic Layered Ruffle Mini Short Y2K
+a72|104982678489677|65|10471|20283||Gothic Layered Ruffle Mini Skirt with Belt
+a72|129567668719660|65|2047|20632||Red Ruffle Skirt Snow Boots Mini Chic Y2K Outfit
+a72|84622959570157|65|4506|20533||Skirt White Velvet Bows Layered Ruffle Mini Chic
+a72|109550247955015|65|1294|20621||Red Silk Balloon Skirt Chic Layered Ruffle Y2K
+a72|80140060587797|85|975|20756||Stole Christmas
+a72|120850644430025|140|1464|20066||Red pleated christmas dress
+a72|81737824781656|170|1736|20754||Christmas
+a72|113386268243514|65|411|20605||Skirt Black Chic Layered Ruffle Mini Short Y2K
+a72|104159541108475|120|643|20705||Braided Cutout Polo Dress (Black)
+a72|79910993904016|65|2604|20605||Skirt Black Silk Chic Layered Ruffle Mini Y2K
+a72|73855722366869|65|3007|20699||3.0 Pink Cute Ruffled Doll Dress Angel Babydoll
+a72|77645155961021|65|8327|20390||🍀Y2K Denim Skirt w Snow Fur Boots
+a72|138310744978792|65|1613|20676||Black Ruffle Skirt Emo Grunge Boots Y2K Outfit
+a72|121711590069504|65|4125|20616||Petite Grunge Ruffle Skirt w/ Fur Boots (Brown)
+a72|117977832238170|120|30846|20111||Black & White Classic Anime Cat Maid Dress
+a72|90074680919494|60|1635|20709||୨ৎ cute flowy dress w ribbon in white & pink
+a72|88488830156942|65|2751|20533||Skirt Pink Pastel Velvet Bows Layered Ruffle Mini
+a72|119564416866992|60|6452|20551||Cute Black Ruffled Doll Dress with Bow
+a72|105817380216083|120|6235|20028||Santa Dress red white
+a72|97812823282316|125|1306|20742||Softly BodySet
+a72|94544536972000|65|1875|20595||🖤 Black Ruffle Mini Skirt
+a72|140295689500098|65|1397|20700||Y2K Coquette Ruffle Skirt w/ Leg Warmers (Pink)
+a72|127898726443911|65|637|20755||✧♡✧ Red Velvet Draped Christmas Skirt
+a72|120664308155944|65|21|20792||ORNA / Tile Black Bunny Ruffle Skirt Y2K UGC
+a72|110112889499186|115|3532|20400||Saudi Sheikh Kandura Thawb Traditional Arab
+a72|121953354138672|65|1417|20722||3.0 Black Cute Ruffled Doll Angel Valentines Dress
+a72|85130784041815|65|1609|20559||Black Jirai Kei Ruffle Skirt
+a72|133653040919281|65|2824|20548||Skirt White Chic Layered Ruffle Mini Short Y2K
+a72|116532129745560|65|311|20700||Denim Mini Skirt Black Jean Y2K Chibi Chic Ribbons
+a72|112947324126685|60|5420|20551||Cute White Ruffled Babydoll Dress with Bow
+a72|15908872263|65|40021|19729||Y2K ☆ Denim miniskirt ☆
+a72|70980163170271|65|1571|20676||Cute Igari Mori Kei Apple Dress with Purse
+a72|130085982427551|65|735|20602||Coquette Lace Up Ruffle Skirt (Beige)
+a72|89965678610270|65|2642|20632||Black Ruffle Skirt Snow Boots Mini Chic Y2K Outfit
+a72|71727491583107|115|1655|20601||Spiderman
+a72|137431794707631|120|2685|20574||Maid Dress Black White Classic Anime Ruffle Ribbon
+a8|3409612660|0|63278|18080||International Fedora - USA
+a8|3822880197|0|74539|18145||International Fedora - Ukraine
+a8|3398308134|0|44637|18078||International Fedora - Canada
+a8|4584042059|0|25622|18269||International Fedora - Netherlands
+a8|3656493304|0|53811|18122||International Fedora - South Korea
+a8|4381707497|0|48125|18214||International Fedora - Turkey
+a8|4154538250|0|35023|18187||International Fedora - Chile
+a8|4645404679|0|31267|18292||International Fedora - Thailand
+a8|4645400486|0|23180|18292||International Fedora - Australia
+a8|4622081834|0|20737|18283||International Fedora - China
+a8|4584029953|0|34942|18269||International Fedora - Poland
+a8|73806172412277|0|676153|20265||Roblox Learn Plumera Crown
+a43|107016726530712|0|517407|20265||Roblox Learn Heart Necklace
+a8|72173440970233|95|28433|20383||Christmas Hat Red Santa Holiday New Year Natal 🎅
+a44|150381051|300|774986|16150||Spring Fairy
+a8|123481796514068|0|653|20764||Black Buckle Beret Y2k
+a44|80860190568906|55|4088|20763||Christmas Boy Avatar
+a8|113968382529920|95|5145|20416||Christmas
+a8|123725951778786|95|8927|20369||Christmas
+a8|75908917097690|95|27681|20032||Comfy Dark Red Christmas Santa Hat
+a8|117021544168081|95|8720|20732||christmas hat with bow ♡
+a45|16290585600|95|355066|19761||Earbuds
+a45|86404483074277|55|10378|20430||V2.0 Christmas Lights (Colored)
+a8|136500056621582|0|692|20764||Brown Ushanka
+a43|113936189730604|55|7172|20600||Black Tactical Neck Gaiter Face Mask
+a43|70628516537542|55|4256|20740||Christmas
+a45|97956435042472|55|46590|20528||earbuds + ipod bunii
+a44|113259026648744|55|11439|20664||Boy Avatar Shoulder
+a45|3756389957|55|500268|18137||Cursed Flames
+a47|93448468211775|65|9159|20637||absorbent matching blue
+a43|83104465831644|55|873|20614||R6 1.0 Goth Girl Femme Soule Collar
+a42|118308788444510|0|750|20764||Cute Cookie Bite
+a8|119153912220117|95|31789|20032||Comfy Pink Christmas Santa Hat
+a8|18419951631|95|90898|19914||Silver Star Iconic Sigil Crown
+a44|74450601740888|55|15730|20665||Oldschool Animation Pack Shoulder
+a8|77916990743574|95|1466|20713||Christmas
+a8|75460469697445|95|27987|20032||Comfy Black Christmas Santa Hat
+a8|109543446057602|95|34732|20578||Brown Leather Beret Hat (Gold)
+a43|109351405808922|55|1157|20772||[BEST] Cartoony GTA 6 Chain
+a8|140127383196216|95|79636|20022||[⏳] Black Steel Horns Of Conquest
+a8|86503301869769|95|1692|20388||Christmas
+a8|133714364120100|0|745|20764||White Headphones
+a44|120966019616410|55|76621|20554||[ANIMATED] Devil ↔ Angel Cats Monochrome
+a8|82367619524356|95|18121|20542||propeller hat
+a8|105463441277923|95|3489|20383||Christmas Hat Black Santa Holiday New Year Natal
+a46|87647534737736|60|483|20614||[Back] R6 1.0 Goth Girl Femme Soule Dress
+a8|15415706666|95|19460|19681||Green Elf Hat
+a44|109145656473443|55|292|20740||Elf Left Shoulder Pal 1.0
+a45|140217304136945|55|57511|20728||🦌 Christmas Reindeer
+a8|90253021418108|95|5224|20741||Christmas Reindeer Antlers Headband
+a42|98844129420490|90|2173|20579||Femme Soule
+a8|79310010000699|0|283|20764||Y2k Buckle Beret (Brown)
+a8|76003554273804|0|101|20789||The Armoured 24K Helmet
+a44|108194583344331|55|95925|19970||Luffy Gear 5 Aura Haki
+a8|99660741162664|95|11627|20400||Christmas Hat
+a44|115633829152935|55|5637|20723||Black Cat on Shoulder
+a8|105268898990071|95|135281|20318||grunge distressed cat cap
+a8|16728048088|95|159480|19795||Light Brown Ushanka
+a8|129278995181160|95|4146|20416||Christmas Hat Dark Red Santa New Year Natal 🎅
+a43|129055253489985|55|19851|20125||cross chain
+a8|85855887479909|95|3168|20353||Christmas
+a47|129654807973329|65|70635|20144||Holdable Dual Karambit - Darkheart Black Void
+a8|13184975791|95|256077|19466||Grey Flame Shades Raised
+a44|116905687424394|0|102|20794||Retro Arcade Shoulder Pal
+a46|114079040409436|0|23|20798||Phone and Tablet Aura
+a8|90842937370582|95|57564|20398||♡ ꒰ kawaii black low droopy cat ears
+a42|70671047184136|95|30892|20370||Deal With It Meme Pixel Sunglasses
+a8|123661047819012|95|6655|20595||LA Fitted Hat
+a44|91869215484913|55|471|20720||Galaxy
+a8|83389659801057|95|6892|20417||Brown Fur Fluffy Winter Earmuffs
+a43|89728916471078|55|68923|19995||Black Plaid Scarf
+a8|84013554885494|0|5433|20764||Blue Winter Beanie
+a42|86314641248471|95|27240|20463||anime glasses
+a42|136457733167605|95|11161|20463||Black Shades
+a8|113256557818875|95|395|20401||Christmas Santa Hat
+a47|90151514169216|65|2780|20390||Black Hanging Y2K Waist Suspender 1.0
+a8|133636726420597|65|2690|20649||White Anime Cartoony Hair
+a43|104446747191536|55|69090|20045||3.0 Plaid Scarf Brown Snow Cozy Striped Knit Warm
+a8|134980470062677|95|27375|20394||Black and White Crown
+a44|77947662255350|55|51912|20671||Boy Avatar Bundle Shoulder
+a8|102085951637372|95|22004|20510||Cat Ears
+a8|100467838297249|95|8382|20047||Christmas
+a47|18670125985|65|54635|19930||Elite Suspender Waist Straps V3 Silver
+a43|95759058631463|55|12201|20077||Christmas Cape
+a43|96943282159690|55|18770|20410||gold 67 chain necklace
+a44|81309247621911|55|1100|20382||Christmas
+a8|139985855730835|95|48831|20204||Cartoony Crown
+a8|91370944326188|95|24678|20470||Y2K Black Winter Fur Hood in Black
+a8|83054621625071|95|2661|20053||✅ Christmas Tree Valkyrie
+a43|97014221222474|55|10790|20475||White Knit Sweater Kawaii Cozy Kitty Winter Cape
+a8|74582153158320|95|49625|20505||Brown Beret w Lace and Bows
+a43|124442197389942|55|19685|20330||Black Headphones Neck
+a44|92403094377615|55|22511|20702||Mai Sakurajima Anime Girl Hug
+a8|17225320544|95|351119|19833||Black Goth Captain Hat
+a8|87171347485123|90|1178|20754||Cuffem
+a8|118262682568415|95|9634|20003||Santa Hat 🎅
+a44|108585254211944|55|8251|20748||[Animated] Weirdcore Following Eyes Aura
+a8|109241534086849|95|5569|20384||Christmas
+a46|106406491552016|140|330|20615||Goth Girl Femme Soule Tail
+a8|80789589957740|95|5294|20718||Ethereal Christmas Fairy Fawn Antlers w/ Jewels
+a8|71473734763099|95|6716|20398||Reindeer with Red Bow
+a44|72816324505849|55|5137|20519||Black Scythe Shoulder
+a43|18236318644|55|61968|19901||Gold Clover Necklace 3.0
+a8|71333612696191|95|23387|20462||♡ ꒰ Cute Fawn Fluff Hood in Light Brown
+a8|6598332297|95|26142|18718||Black Ruffle Hat
+a43|134509324925691|55|5045|20356||autism chain necklace
+a8|125892049886895|95|60002|20432||Backwards Black Cap
+a8|83960657335506|95|54401|20385||Worn Black Beanie
+a8|116800588219346|95|3902|20417||Chunky White Fur Fluffy Winter Earmuffs
+a42|86580378204047|90|96147|20427||۶ৎ kawaii doll 3d eyes with lashes
+a46|117365011204593|60|1306|20638||Femme Soule Torso
+a8|115945884642261|95|8110|20578||Black Fabric Beret Hat (Silver)
+a8|127776237107794|95|25589|20509||larp cap
+a8|140718144511195|95|24329|20376||Earrings
+a43|71781751654902|55|5790|20027||Christmas 🎄
+a8|116930991247014|95|32343|20296||Black Gothic Void Rusty Halo Crown
+a42|77114547635728|90|6717|20075||Christmas Noob Face 4
+a42|93164909887339|55|74752|20137||8-bit fish snack V2
+a8|118035446358036|95|17690|20590||[ANIMATED] Angelic Crown
+a43|88237536437296|55|703|20688||🎃 BEST Neck for Headless 🔪
+a44|92103900635619|55|3213|20399||Christmas
+a47|89049420839334|140|299|20789||Femme Soule Tail / Goddess Reflux
+a8|121565918852171|95|5416|20353||Santa
+a45|96943582076652|55|18487|20419||silly big belly christmas winter snowman suit
+a42|133664564599541|0|75|20796||Official Desir’s Analysis Spell Circle
+a44|105741656781433|55|3771|20649||Pink Love Aura Cupid Wings
+a45|111865883962618|65|6436|20765||┊♰ ꒱ cozy off shoulder winter dress 3.0 ꒰plaid꒱
+a44|74136002256053|55|23322|20334||i heart my gf girlfriend text
+a42|73764714382181|95|14868|20102||Y2K Star Chain Trendy Low Thin Siren Nerd Glasses
+a45|135553105897768|55|7410|20703||Pink Scarf 3.0
+a47|87470074178066|140|12926|20446||♡ baby fawn tail bambi deer choco brown
+a8|72977335693807|95|9750|20389||Cute Winter Beanie Hat White
+a42|112601868499057|95|28563|20461||♡ ⋮ Cute Kawaii Emo Nerdy Mustache
+a43|102479973401382|55|33309|20110||Black Hoodie
+a43|131878261935376|55|14219|20073||cute kawaii christmas kitty black scarf
+a8|87688255908247|90|1861|20768||Fred slime
+a8|81216039026936|95|1308|20727||Doom's Head [Dark Eyes]
+a44|77762950612663|55|1397|20664||Cartoony Rainbow Crown Neck Fur Dragon Aura Combo
+a8|10527433092|95|168105|19212||Mama Kiwi
+a8|80729225440249|95|52302|20460||Pot Pan Hat
+a46|97606430674586|900000|1097|20791||Frozen Moon Sword
+a43|84591356552726|55|9393|20616||gothic vamp choker & silver layered necklaces 3.0
+a47|97751191098023|65|3087|20653||Black Goth Grunge White Skull Chained Rope Belt
+a8|73456731323836|95|30350|20172||⭐ Polka Dot Headband - Black/White
+a8|106180737044721|900000|1013|20798||Eclipsed Star Crown
+a44|94338100520653|55|416|20690||Merry Christmas Text
+a8|17627081584|95|165981|19869||Black Buckle Belt Beret Cap
+a47|104596972505864|65|14719|20385||Gojo Katana
+a8|85925973351261|95|77106|20317||cute black kitty ears filter
+a8|11666241096|65|28862|19322||Downfall Cowlick [Silver White]
+a8|111838079775622|95|22101|20324||👻Y2K Emo White Alice Fitted Hat👻
+a42|136417103367439|95|6843|20509||black round rectangular tear drop glasses
+a47|84629336575689|65|5300|20522||RIVALS Keyrambit
+a42|78989566349825|95|90773|20330||black mustache
+a8|106012774319975|90|24362|20575||Static Wolf Head
+a8|95788662271415|95|341|20607||Femme Soule Ears
+a8|77630589626314|95|65338|20566||⏳ Rainbow Animated Blue Neon + Stars
+a44|103198957648025|55|76017|20463||wings and heart aura (pink)
+a45|131740907052260|55|19073|20404||Star Wand
+a45|117586346317406|60|12400|20717||cozy cute winter fluffy deer fawn flowy dress
+a8|99970283455041|95|38121|20031||Kawaii Deer Ears Brown With bow
+a8|80008924771949|95|695|20735||Christmas Cowboy Hat
+a47|18154390923|65|59603|19896||Elite Suspender Waist Straps
+a45|120049173600243|60|38628|20392||pretty black princess dress
+a8|126935320145101|95|740|20416||cute plaid christmas cat ears in white
+a8|140094373109538|95|33494|20734||Goat Mask
+a46|192557913|1000|562315|16420||Sparkling Angel Wings
+a42|99390056782510|95|2278|20347||Christmas
+a8|118871368952031|95|31726|20274||baby pastel pink heart tiara
+a8|139152472|95|938859|16059||Holiday Crown
+a61|136699203665480|55|8901|20652||fighting
+a61|82922583245072|55|13518|20771||Low Cortisol Pookie Bear
+a61|93125740098409|55|29838|20766||Hmph Trend
+a61|107822111841444|55|34280|20752||Pop - ILLIT
+a61|104142334418357|55|251039|20307||[BEST] It's Gangnam Style!
+a61|84610542731166|55|9966|20777||Huss Huss Huss Dance Ody
+b2|57393899235237|300|147860|20654|51:138791542100078,55:98178584535094,53:120880326870608,52:140709061221147,50:98791635084597,48:132683235998205,54:133193009842625,0:6018161978876713|👼 Angel (Floating)
+b2|122746952391276|300|224522|20637|51:87378581612013,55:134893286312907,53:114496981964667,52:78753669029804,50:78668034869322,48:114544880037945,54:77472834006636,0:5647581018157832|Cute Kawaii
+a61|70919402339484|55|204205|20567||Scuba Nick Wilde
+a61|109355510139052|55|8143|20644||🤣 SCUBA
+b2|111293482078246|300|16046|20708|51:92979925036969,55:121991851630650,53:131180413715531,52:92684641308924,50:116737021859282,48:88812736819289,54:95949707663366,0:6465861506456611|R6
+a61|82882753823435|55|20747|20757||Keep Dancing 🔥
+a61|134549066534305|55|6278|20770||Bounce sassy
+b2|4294795|300|691484|20439|51:73137983344853,55:75183215343859,53:123973978164540,52:129527230938281,50:99457463463495,48:140398319728398,54:119007025452432,0:1993983209845480|adidas aura animation pack
+b2|75516916017735|300|25855|20691|51:113302425395863,55:115623601914778,53:126634667691085,52:118460296684272,50:85667877022507,48:117164743830822,54:85093588341738,0:6263246616475406|Zombie Animation Pack
+b2|4899847411546|300|207271|20627|51:75638427965557,55:131290152729043,53:77610456891399,52:74451563346167,50:74203422263286,48:116293937663140,54:110044773049875,0:4868087836991319|Endless Aura Floating Pack
+b2|110171525191894|300|53378|20704|51:74674784968304,55:133128146559758,53:127260927842532,52:130274488108762,50:115374885927822,48:140355616705328,54:96197208133150,0:4553276395400915|Cute Kawaii Shy Bouncy Chibi
+b2|211040081182180|300|49065|20707|51:78183721668320,55:118460778792477,53:92063337157472,52:131413728351657,50:86578079037041,48:98643530987165,54:130983280832971,0:6394944037635203|꒰ Cute Kawaii Doll Anime Girl Pack
+a61|109942383036823|55|24915|20600||💕 Hug
+a61|120904242187887|55|189970|20562||🤣 GOOFY FLAP FLY ANIME - FUNNY MEME
+b2|11538438424436|300|40261|20749|51:99387492322287,55:96668730060111,53:87958459715797,52:90348684874438,50:115448742289675,48:133693211721131,54:137429619170103,0:4993718803134343|Korblox Community Animation Pack
+a61|76975360527314|55|8100|20717||Jamal Brazil Groove
+a61|91671584660717|55|54561|20670||I got that feeling
+a61|99268575331928|55|5908|20770||neck roller
+a61|72947568152049|55|103989|20446||Cute Sit
+a61|90060828560018|55|20724|20727||Sayo Lang Dance
+a61|114943261868976|86|23529|20566||baddie shake
+b2|151819968930057|300|205494|20637|51:103718214826066,55:116254697237169,53:123079125703048,52:91133124065771,50:74672131231886,48:72034200995655,54:121980654863805,0:5710687803374693|Victoria Model
+a61|98603994713783|55|240669|20308||Rat Dance
+b2|43|300|3025433|17757|51:973771666,55:973767371,53:973766674,52:973770652,50:973768058,48:973773170,54:973772659,0:132923209|Toy Animation Pack
+b2|115540548213210|300|220862|20630|51:121468276202179,55:83096586914276,53:71971990553119,52:86777047181866,50:83063007119941,48:73563861115457,54:71637541197973,0:5477821334017412|Jolly Animation Pack
+a61|125783279336153|55|80929|20525||WISH NLE
+a61|118853736905967|55|106492|20401||Wall Aura Farm Pose
+a61|121499003751453|79|39767|20597||🍰Cheer You Up
+a61|110276251507187|55|28777|20579||Godly Aura Pose
+a61|138431313591911|55|59354|20441||Zombie Run
+b2|151114451428303|300|60626|20722|51:126128555792560,55:73059465908509,53:135447357477083,52:92091987589604,50:110696013433154,48:93481574935124,54:99540157339077,0:6516155120511200|R6 Cute Bouncy Shy Swaying
+a61|94735585000460|55|24203|20638||FLAPPY BIRDY FLY
+a61|127764273000599|55|129079|20315||Dropkick
+a61|133685484220846|55|88782|20422||KATSEYE - GNARLY
+a61|93450937830334|55|36722|20310||Billy Bounce
+b2|141911125952142|300|4809|20748|51:74073615757767,55:110755441206786,53:81895456932762,52:72340219762372,50:73440781291995,48:83426883050344,54:103980440873768,0:5137678174728691|Aura Animation Pack
+b2|667|300|5614430|18453|51:5319922112,55:5319909330,53:5319900634,52:5319917561,50:5319914476,48:5319931619,54:5319927054,0:3095466070|Oldschool Animation Pack
+b2|254632800573246|300|32664|20700|51:73989458214808,55:92930058986667,53:101026325251832,52:91252889953188,50:132303258335826,48:108889451290135,54:74308699327957,0:5654826514212157|Flying Aura Animation Pack
+a61|136188611265380|55|32409|20765||Angry Cute Tsundere 😡
+a61|135513377448640|55|9011|20593||🎉Mii Cheering🎉
+a61|132600795042399|55|3527|20719||Bby Wow trend
+a61|97712836759707|55|39333|20338||Happy Cat
+a61|91442631640229|55|22005|20663||La Salsa Dance
+a61|101573394483995|55|409169|20312||Effortless Aura Pose
+a61|115203580644128|55|174816|20376||⚡ Raiden Punching Armstrong
+a61|126497397360168|55|24566|20554||I WANNA RUN AWAY
+a61|136866906454533|55|4056|20772||Worm Movement
+a61|86661605617738|55|1993|20779||Midas Dance Toc Toc
+a61|124573621747512|55|26334|20425||Take The L Emote
+a61|105248382902194|55|144861|20314||Party Rock Anthem
+a61|83215289068456|55|8120|20656||IShowSpeed Bounce
+b2|81397985471047|300|171845|20631|51:112758171987743,55:105398643971664,53:81980688988481,52:95845383984913,50:91206221270256,48:77455242814172,54:137674505873151,0:6659582853767721|Cute Bouncy
+b2|30057108863841|300|18585|20706|51:76313576842804,55:111142612694357,53:103016147312701,52:103614270376699,50:72701781400782,48:76384439515135,54:99359550134879,0:5427357216182255|Ninja Animation Package
+b2|196406588490702|300|47070|20673|51:119892349337465,55:107449839532520,53:104584436783768,52:87268353516404,50:86816538631152,48:132818206237851,54:92739431698158,0:5448340318383198|Sleepy Zombie Animation Pack
+a61|134222090358172|55|67355|20458||Money Hop Switch
+a61|87536956012371|55|3771|20756||[🔥] She Bugging (Whatchu Gonna Do) - Khantrast
+a61|81420534734372|55|107865|20682||Jeyke Funk Setalcix
+b2|80|500|1362068|17757|51:619535834,55:619537468,53:619536621,52:619536283,50:619535616,48:619535091,54:619537096,0:131830033|Zombie Animation Pack
+a61|83917238288783|55|163625|20475||cute dancy dance
+a61|98918840942712|55|21250|20618||[BEST] Party Rock Anthem
+a61|119424074146366|55|33206|20643||i got that feeling
+a61|129945607703042|55|5646|20774||[OG] Pick it up, Make it jump
+a61|95339769038863|55|97777|20392||inchworm
+a61|83005132233615|55|11214|20672||Belly Dance
+a61|121067193470437|55|39833|20583||🇧🇷Professora Six Seven (🇧🇷TT Dance Brasileño)
+a61|93511411593120|55|215836|20308||/e fly
+a61|104539498095025|55|103262|20434||Chinese Dance: Da Koto Nai [BEST]
+a61|100038259121195|55|10227|20758||Housewife - TATE MCRAE
+b2|155758204354290|300|36938|20663|51:114822686413694,55:139525865069063,53:130062168996362,52:90526784917601,50:88683402647046,48:94323572155517,54:83944244201171,0:6141598362822187|Realistic Male 01
+a61|74716792202343|55|342043|20354||🕷️ Hornet's Spider Dance 🕷️
+a61|119380816917253|55|6719|20715||Hunxho dance🎉
+a61|126963611296305|55|35629|20310||SPIDERMAN HANG
+a61|97062607769609|55|1550|20760||Needy Plancheey
+a61|111378664166805|55|114709|20564||Moonwalk
+b2|69389044614368|300|19366|20716|51:102756216550758,55:113225182914210,53:140387434393875,52:112796623197053,50:97882063072926,48:101572845244149,54:93587938155801,0:4809364250080525|R6 Modernized
+a61|113702736944973|55|188041|20526||Yuji Jumping Edit
+a61|92237689732858|55|71154|20309||Da Hood Stomp
+a61|83142432500374|55|3560|20342||SEIZURE
+a61|117373445253902|55|112118|20530||Iuno Moon Goddess Intro Idle / Wuthering WuWa
+a61|109600145307918|55|16304|20336||Shuba Duck Dance
+a61|131904940537599|55|26512|20618||Spongebob
+a61|97567414491020|55|3299|20750||I cant control it nani
+a61|137281407069627|55|5752|20608||Throw it in a circle
+b1|239|0|10377375|17757|27:86499666,28:86499698,29:86499716,30:86499753,31:86499793,41:62724852,0:131929497,0:11166516435,78:10725638029,79:10725626210|Woman
+a41|63690008|0|2810672|15261||Pal Hair
+a41|451220849|0|890585|16990||Lavender Updo
+b1|608|0|553267|18288|30:4637285693,29:4637157175,28:4637286849,31:4637289137,27:4637290950,41:4637431811,11:4637617396,12:4637618900,48:2510230574,51:2510235063,50:2510233257,52:2510236649,53:2510238627,54:2510240941,55:2510242378,0:1992500252,79:15093144795,78:15093151872,76:15093184900,0:23452574175|Kenneth
+b4|945|0|326392|19227|79:10687288296,78:10687293613,0:11164330909|Dylan Default
+b4|947|0|191663|19230|79:10723855306,78:10723858600,0:11164879341|Devon Default
+b1|979|0|233470|19311|29:11572074613,30:11572076845,28:11572079320,31:11572081357,27:11572083496,79:11572085825,41:11572095427,76:11572097774,77:11572100557,64:11572102984,69:11572105858,78:11573370910,48:11600317961,50:11600319649,51:11600321661,52:11600324801,53:11600327265,54:11600329588,55:11600331426,0:11999916658,0:12018392032|Base Body - Riley
+b1|607|0|877391|18288|29:4637262680,28:4637263998,30:4637263492,31:4637264878,27:4637265517,41:4637267557,11:4637603462,12:4637605284,48:2510230574,51:2510235063,50:2510233257,52:2510236649,53:2510238627,54:2510240941,55:2510242378,0:1992514177,79:12945228337,78:12954144780,76:12945221663,0:23452567822|Lindsey
+b1|985|0|546152|19317|29:11584231502,30:11584235843,28:11584238141,31:11584239464,27:11584241181,79:11584333045,78:11573370910,41:11625086208,76:11584281898,77:11584305059,64:11625089378,69:11625094461,48:11600317961,50:11600319649,51:11600321661,52:11600324801,53:11600327265,54:11600329588,55:11600331426,0:12005855118,0:12018445419|Base Body - Parker
+b1|722|0|910553|18684|29:6445260402,30:6445262286,28:6445263379,31:6445265102,27:6445268819,41:6445270994,54:2510240941,48:2510230574,50:2510233257,51:2510235063,52:2510236649,55:2510242378,0:4793835913,0:6409517361052637,78:110708190434263,79:128985581083096,53:2510238627|Denny
+b1|606|0|1088214|18288|29:4637119437,30:4637120072,28:4637120775,31:4637122096,27:4637151279,41:4637156063,11:4637611578,12:4637612548,0:2273580660,79:13253943097,78:13253945492,76:13253947686,0:23452555519|Cindy
+b1|128|0|647906|17757|11:301808824,12:301810800,41:301819020,42:301820599,29:301822804,28:301822975,30:301823492,31:301823806,27:301824116,0:131830049,0:5479092465625354,79:115472650378106,78:78806108583090|Claire
+b1|129|0|561644|17757|11:301807898,12:301810602,41:301818806,43:301820523,29:301822804,28:301822975,30:301823492,31:301823806,27:301824116,0:131929363,0:5479092465625354,78:78806108583090,79:115472650378106|Serena
+b1|741|0|1728916|18695|29:6494051962,30:6494053789,28:6494055013,31:6494055897,27:6494056892,41:6494077172,54:2510240941,48:2510230574,50:2510233257,51:2510235063,52:2510236649,55:2510242378,0:4886052516,0:4733326728456126,79:85216210917123,78:80204915687167,53:2510238627|Linlin
+b1|238|0|6148111|17757|41:62234425,27:86500008,28:86500036,29:86500054,30:86500064,31:86500078,0:131929496,0:11166682528,79:10725826963,78:10725833199|Man
+b1|687|0|177508|18494|8:1772336109,27:4637151279,29:4637119437,31:4637122096,28:4637120775,30:4637120072,0:3314419321|Skyler
+b1|337|0|1147620|17821|29:2492667589,30:2492671662,28:2492669375,31:2492670347,27:2492674027,41:2492675286,48:2510230574,50:2510233257,51:2510235063,52:2510236649,53:2510238627,54:2510240941,55:2510242378,0:320899613,79:15093243863,78:15093245263,76:15093246364,0:23452384102|City Life Woman
+a41|9243992729|0|35384|19082||Short and Sleek - Black
+b1|573|0|717965|18162|29:3963861732,30:3963864909,28:3963867514,31:3963869770,27:3963871432,41:3963874672,11:3670737444,48:2510230574,51:2510235063,50:2510233257,52:2510236649,53:2510238627,54:2510240941,55:2510242378,0:1545219396,79:12778883791,76:12778888565,0:23452504729,78:79356521114937|Oliver
+b1|341|0|450659|17824|29:2499643947,30:2499644791,28:2499645445,31:2499646090,27:2499646611,41:2499654059,48:2510230574,50:2510233257,51:2510235063,52:2510236649,53:2510238627,54:2510240941,55:2510242378,0:321286948,0:4816446990634398,79:112187483939951,78:89173951438975|Squad Ghouls: Drop Dead Tedd
+a41|9244021842|0|29838|19082||Side Part - Black
+a41|376524487|0|1531818|16862||Blonde Spiked Hair
+a41|3814474927|0|178527|18144||Cool Side Shave
+b1|982|0|82539|19315|29:11572074613,30:11572076845,28:11572079320,31:11572081357,27:11572083496,79:11572085825,78:11573370910,41:11599969557,76:11572097774,77:11572100557,64:11599974694,69:11600036187,48:11600317961,50:11600319649,51:11600321661,52:11600324801,53:11600327265,54:11600329588,55:11600331426,0:12005811353,0:12018412906|Base Body - Peyton
+b1|988|0|90334|19325|29:11702279057,30:11702282072,28:11702284438,31:11702286099,27:11702287641,79:11702291006,78:11573370910,76:11702295477,77:11702297008,64:11625089378,69:11625094461,48:11600317961,50:11600319649,51:11600321661,52:11600324801,53:11600327265,54:11600329588,55:11600331426,41:6993754725,0:12092458560,0:12092466073|Base Body - Addison
+a41|376526888|0|1813632|16862||Straight Blonde Hair
+b1|109|0|3994948|17757|29:376530220,28:376531012,30:376531300,31:376531703,27:376532000,0:131830044|ROBLOX Boy
+a41|7193442167|0|74157|18841||Pony Tail - Black
+b1|980|0|302287|19313|29:11584231502,30:11584235843,28:11584238141,31:11584239464,27:11584241181,78:11573370910,41:11584287440,76:11584281898,77:11584305059,64:11584309807,69:11584311930,79:11584333045,48:11600317961,50:11600319649,51:11600321661,52:11600324801,53:11600327265,54:11600329588,55:11600331426,0:11999909414,0:12018420127|Base Body - Cameron
+b1|572|0|387543|18162|29:3963476651,30:3963479563,28:3963481369,31:3963483107,27:3963485362,41:3963490791,11:3670737444,48:2510230574,51:2510235063,50:2510233257,52:2510236649,53:2510238627,54:2510240941,55:2510242378,0:1545101850,79:12853000475,76:12853002044,77:12853004141,78:11573370910,0:23452806986|Summer
+a41|7193448258|0|60747|18841||Wavy Middle Part - Brown
+a41|9244038785|0|9014|19082||Surfer - Red
+a67|6984765766|0|98038|18799||Zip Hoodie - Orange
+a67|7192546798|0|107752|18841||Collared Leather Jacket - White
+a67|8648397446|0|47779|19018||Parka - Brown
+a64|9119670803|0|56769|19067||Striped T-Shirt - Black
+a41|3814476174|0|116658|18144||Colorful Braids
+a41|9174355709|0|47565|19074||Sideswept Dreads - Black
+a41|9244095135|0|36859|19082||Pony Tail - Blonde
+a41|9244111257|0|52546|19082||Wavy Middle Part - Black
+a41|9174354743|0|27531|19074||Top Knot - Black
+a41|6993754725|0|65272|18801||Straight Bangs - Black
+b1|989|0|28338|19326|29:11702744222,30:11702745067,28:11702746286,31:11702748396,27:11702749784,79:11702751287,78:11573370910,76:11702755085,77:11702757409,64:11599974694,69:11600036187,48:11600317961,50:11600319649,51:11600321661,52:11600324801,53:11600327265,54:11600329588,55:11600331426,41:9244021842,0:12093157062,0:12164825589|Base Body - Harper
+a41|7193386173|0|25625|18841||Side Part - Blonde
+a41|9244097555|0|33321|19082||Pony Tail - Brown
+a41|9244089488|0|31551|19082||Medium Middle Part - Black
+a67|8516648620|0|24837|19003||Business Coat - Striped Gray
+a64|9112483644|0|42917|19067||Striped T-Shirt - White
+b1|995|0|34684|19331|29:11748981874,30:11748983268,28:11748984354,31:11748985458,27:11748986529,79:11748988354,78:11573370910,76:11748989953,77:11748991080,64:11572102984,69:11572105858,41:9243987340,48:11600317961,50:11600319649,51:11600321661,52:11600324801,53:11600327265,54:11600329588,55:11600331426,0:12151441216,0:12151446317|Base Body - Billie
+a41|7193445686|0|24451|18841||Wavy Middle Part - Blonde
+b1|983|0|591481|19317|29:11572074613,30:11572076845,28:11572079320,31:11572081357,27:11572083496,79:11572085825,78:11573370910,41:11599969557,76:11572097774,77:11572100557,64:11599979943,69:11600038321,48:11600317961,50:11600319649,51:11600321661,52:11600324801,53:11600327265,54:11600329588,55:11600331426,0:12006364043,0:12006390917|Base Body - Charlie
+a41|7193450455|0|21134|18841||Curly Afro - Black
+a41|7193448988|0|31899|18841||Straight Bangs - Blonde
+a41|7193401217|0|12596|18841||Short Fringe - Black
+a67|7192547628|0|22669|18841||Collared Leather Jacket - Brown
+b1|986|0|34543|19317|29:11584231502,30:11584235843,28:11584238141,31:11584239464,27:11584241181,79:11584333045,78:11573370910,41:11625086208,76:11584281898,77:11584305059,64:11625090876,69:11625095333,48:11600317961,50:11600319649,51:11600321661,52:11600324801,53:11600327265,54:11600329588,55:11600331426,0:12006493372,0:12006501116|Base Body - Devin
+a41|7193449810|0|24926|18841||Straight Bangs - Brown
+a41|7193444640|0|35667|18841||Pony Tail - Red
+a41|9243987340|0|43469|19082||Short and Sleek - Blonde
+a41|9174353649|0|20589|19074||Surfer - Black
+a67|6984767443|0|30145|18799||Leather Jacket - Brown
+b1|994|0|40848|19330|29:11740050465,30:11740052832,28:11740055375,31:11740057815,27:11740060397,79:11740063830,78:11573370910,76:11740066767,77:11740069153,64:11584309807,69:11584311930,41:9244095135,48:11600317961,50:11600319649,51:11600321661,52:11600324801,53:11600327265,54:11600329588,55:11600331426,0:12139530821,0:12139549305|Base Body - Jordan
+b1|984|0|25919|19317|29:11572074613,30:11572076845,28:11572079320,31:11572081357,27:11572083496,79:11572085825,78:11573370910,41:11599969557,76:11572097774,77:11572100557,64:11600029136,69:11600040895,48:11600317961,50:11600319649,51:11600321661,52:11600324801,53:11600327265,54:11600329588,55:11600331426,0:12013400311,0:12018438463|Base Body - Glenn
+a67|8516655378|0|30085|19003||Business Coat - Salmon
+b1|992|0|27741|19327|29:11714033534,30:11714035598,28:11714037276,31:11714039415,27:11714041015,79:11714044513,78:11573370910,76:11714047676,77:11714050380,64:11625093004,69:11625096506,41:7193454569,48:11600317961,50:11600319649,51:11600321661,52:11600324801,53:11600327265,54:11600329588,55:11600331426,0:12109442982,0:12109435468|Base Body - Rene
+b1|993|0|21968|19327|29:11715257112,30:11715258659,28:11715260558,31:11715262273,27:11715264057,79:11715265417,78:11573370910,76:11715267394,77:11715268504,64:11600029136,69:11600040895,41:7193452166,48:11600317961,50:11600319649,51:11600321661,52:11600324801,53:11600327265,54:11600329588,55:11600331426,0:12120409403,0:12148631978|Base Body - Andi
+a67|8516638468|0|27788|19003||Business Coat - Gray
+a41|9244057408|0|8268|19082||Top Knot - Blonde
+b1|108|0|620262|17757|27:376547767,29:376547633,28:376547341,31:376547092,30:376546668,0:131830043|ROBLOX Girl
+a41|9244114211|0|19045|19082||Wavy Middle Part - Red
+a41|7193424874|0|5669|18841||Medium Middle Part - Blonde
+b1|987|0|34636|19317|29:11584231502,30:11584235843,28:11584238141,31:11584239464,27:11584241181,79:11584333045,78:11573370910,41:11625086208,76:11584281898,77:11584305059,64:11625093004,69:11625096506,48:11600317961,50:11600319649,51:11600321661,52:11600324801,53:11600327265,54:11600329588,55:11600331426,0:12010906903,0:12010997529|Base Body - Kayden
+a41|6993758617|0|12897|18801||Short and Sleek - Brown
+a41|7193419595|0|12038|18841||Side Part - Brown
+b1|991|0|22029|19327|29:11709862883,30:11709864101,28:11709865568,31:11709867346,27:11709869073,79:11709871094,78:11573370910,76:11709883139,77:11709884954,64:11625090876,69:11625095333,41:9244111257,48:11600317961,50:11600319649,51:11600321661,52:11600324801,53:11600327265,54:11600329588,55:11600331426,0:12103090750,0:12164762749|Base Body - Dawson
+a41|7193405096|0|9447|18841||Curly Fade - Black
+a41|9244122897|0|23079|19082||Straight Bangs - Red
+a41|376527350|0|988469|16862||Black Ponytail
+a41|9244148336|0|9457|19082||Braided Hair - Blonde
+a41|9244125859|0|6829|19082||Curly Afro - Blonde
+a41|9244067444|0|12401|19082||Sideswept Dreads - Blonde
+a41|7193454569|0|7557|18841||Braided Hair - Black
+a41|7193397693|0|4975|18841||Short Fringe - Blonde
+a41|376548738|0|1032681|16863||Brown Charmer Hair
+b1|990|0|10827|19326|30:11709141448,28:11709143116,29:11709138329,31:11709144753,27:11709146274,79:11709148634,78:11573370910,76:11709149939,77:11709152004,64:11599979943,69:11600038321,41:9174353649,48:11600317961,50:11600319649,51:11600321661,52:11600324801,53:11600327265,54:11600329588,55:11600331426,0:12102387230,0:12102399757|Base Body - Robin
+a41|9244029916|0|6119|19082||Surfer - Blonde
+a41|9243995099|0|12038|19082||Short and Sleek - Red
+a41|9244024443|0|9008|19082||Side Part - Red
+a41|9244033194|0|8765|19082||Surfer - Brown
+a41|9244060144|0|8600|19082||Top Knot - Brown
+a41|9244070571|0|12862|19082||Sideswept Dreads - Brown
+a41|7193437847|0|7762|18841||Medium Middle Part - Brown
+a41|7193451306|0|6971|18841||Curly Afro - Cool Brown
+a41|9244010432|0|6040|19082||Curly Fade - Brown
+a41|9244150641|0|6286|19082||Braided Hair - Cool Brown
+a41|9244008307|0|2377|19082||Curly Fade - Blonde
+a41|9243976603|0|4108|19082||Short Fringe - Brown
+a41|9244145658|0|2536|19082||Short Curls - Red
+a41|9244064248|0|6381|19082||Top Knot - Red
+a41|9244091757|0|5363|19082||Medium Middle Part - Red
+a41|9243983205|0|2614|19082||Short Fringe - Red
+a41|9244014391|0|3127|19082||Curly Fade - Red
+a41|9244131570|0|3667|19082||Curly Afro - Red
+a41|7193455510|0|9169|18841||Braided Hair - Red
+a41|9244082349|0|6047|19082||Sideswept Dreads - Red
+a41|9244134513|0|3617|19082||Short Curls - Blonde
+a41|9244137452|0|2409|19082||Short Curls - Cool Brown
+a41|7193452166|0|7418|18841||Short Curls - Black
+b4|171532943531154|75|32673|20756|78:14618207727,79:71010399434306,0:5181615370217068|Skull With Hands Head
+a41|62234425|0|115107|15238||Brown Hair
+a64|135140990251255|0|42165|20265||Roblox Learn Jadore Tanktop
+b1|311|175|2511490|17757|27:27112025,28:27112039,29:27112052,30:27112056,31:27112068,0:131929576|Robloxian 2.0
+a65|89625985724916|115|7590|20772||Buzz Cut Pig Suit
+a65|125296178358356|115|2604|20774||Dumb Buff Starfish Suit
+a65|113095646569504|115|17837|20783||Korblox
+a67|122028271284726|70|23709|20406||Winter Puffer Jacket Oversized Black Brown
+a65|105829221015935|55|1211|20777||Winter Silly Happy Starfish
+a65|107337658340746|140|2947|20774||Buff Starfish Suit
+a65|72799700238808|60|1595|20629||Pigeon Suit
+a66|78823652285940|75|31863|20540||Y2K Stylish Saggy Skull Boxer Jean (Black N White)
+a66|94403064396090|75|11832|20374||Christmas
+a66|109837605892174|75|11455|20476||Black Distressed Designer Jeans w/ Boots
+b3|74107260949179|60|51641|20457|71:125305177060635,70:122911280543984,0:820050243906722|Fluffy Fur Boots
+a68|92017324259382|65|12045|20748||♡ ꒰ kawaii black japanese gym tracksuit ꒱ ♡
+b3|100345139072738|60|4078|20690|71:79043610697991,70:97093842809434,0:5615681392073650|McQueen Slippers
+a66|70382964044932|75|12562|20559||1.0 Blocky Baggy Cross Jeans w/ Chain & Shoes
+a67|102176278810502|0|481|20788||The Armoured Gold Blazer
+a68|104094702248260|65|4906|20768||꒰ : cute white winter puffer jacket
+a67|79870355265518|70|10011|20713||Luxury Fur Coat - White
+a66|95705942480509|75|13874|20340||Y2K Jeans n Boots light blue
+b3|228902363078455|60|21075|20397|70:72093499254495,71:99694743174257,0:4393231199920194|♡ cute deer fawn fluffy winter boots
+a68|80149908686361|70|6536|20752||Coquette Bow Knit Sweater w/ Necklace (Cream)
+a65|108001650912067|115|1611|20782||Christmas Happy Hamster Suit
+b3|24936635572764|60|10022|20685|70:97095660472073,71:73120264226899,0:5465664391412648|3.0 Brown Suede Clog Boots Leg Warmer Shoes Y2K
+a64|124893737419785|65|1677|20031||Red Holdable Candy Cane 🎄
+a65|18303617136|65|4859|19906||Tank Top Black Silver Cross Chain
+a67|11755691481|120|16166|19332||Christmas Santa Outfit (1.0)
+a64|100318794904179|65|4885|20631||Brown Y2K Varsity Jersey Set Leopard Crop Top 23
+a68|70513348073026|65|5800|20764||♡ Neko Winter Cozy Kawaii Christmas Hoodie in red
+a67|104512010626084|115|616|20760||Dark Galaxy Anime Scythe Boy
+a66|118283845023848|75|3948|20772||KEJU_Skin Celana love pink
+a65|100076928776528|65|1624|20746||Gojo (♾️)
+a65|94833384496266|115|1092|20772||Cursed IShowSpeed Triple T Suit
+b3|168462398237894|60|26723|20456|71:135454581367054,70:105095511342614,0:2587951854727198|Black Fur Boots
+a65|122731872083603|115|1745|20771||Fat Freddy Suit
+a67|122689372214872|120|84832|20221||Cute Plushie Shark Onesie - Black
+a65|84046167303672|115|9801|20769||Meme Milk Cat Suit
+a65|93225234666692|70|4131|20397||1.0 Santa Top
+a65|99893744024516|65|1690|20764||Sparkle Santa Fur Christmas Corset
+b3|34930245975835|60|6526|20371|70:88514508939155,71:124554082299144,0:3334172074022848|Christmas
+a64|135353564951926|65|26798|20625||Y2K Goth Lace Up Top w/ Bell Sleeves (Black)
+a67|100817590017299|0|56|20774||MilkXP Varsity Jacket
+a68|72912178739056|70|14162|20733||Y2K Grunge Leather posed jacket (Black X White)
+a66|105584736415432|0|298|20788||The Armoured Karat Cargos
+a67|72031969903008|70|29941|20662||Black fur crop jacket with fur collar n fur cuffs
+a65|126308179047806|65|5745|20397||1.0 Christmas Flannel Hoodie
+a65|120273182256531|60|976|20762||Santa Sleigh & Reindeer [COMBO ITEM]
+a65|101280990826700|115|2740|20750||Midas in France (2/2)
+a66|105589844216517|75|100863|20251||1.0 Blocky Amir Jeans and Shoes
+a66|84646291272127|75|13810|20117||Basic Pjs w/ Black Shoes
+a64|134912587221164|120|26240|20410||Arab Sheikh's Suit
+b3|44713259518768|60|2566|20409|70:109236928229948,71:109952710319032,0:794789847310408|Christmas
+a67|77320963564953|70|95485|19960||Black Fingerless Gloves 3.0
+b3|246537587381256|60|11325|20629|71:117627105602599,70:105241916696779,0:4893620134825931|black fur boots w stripes spikes and studs
+a67|135468882273589|115|6558|20696||Silver Galaxy Reaper
+a66|126618659354753|75|4686|20374||Christmas
+a67|136169127902945|60|3651|20426||Fur Wrist Cuffs White
+b3|65869954772872|60|22900|20389|70:97863336249183,71:115572687862413,0:3542842518365208|Y2K Fur Boots
+a66|90993071821230|75|7980|20722||Black Y2K Baggy Cargo Denim
+b3|155208184404566|60|23297|20349|71:74609290836570,70:115440679762371,0:4335952977157380|McQueen Crock Cloggs
+a66|115631558959195|120|2639|20764||Santa Fur Christmas
+a67|126988883165767|70|3892|20772||Thai Fertilizer Shirt เสื้อปุ๋ยไทยผ้าขาวม้า [ยาว]
+a66|78990847951023|75|23916|20357||White Sweatpants & Sneakers
+a68|91972219861288|65|8433|20762||♡ Neko Winter Cozy Kawaii Christmas Hoodie in Pink
+a68|71680708068004|70|993|20752||Coquette Bow Knit Sweater w/ Necklace (Red)
+b3|7122370145429|60|28180|20198|70:89438115872840,71:89894672120441,0:1406945749582872|Monster slippers [Black]
+a67|94286115893637|70|1825|20762||Y2K Leopard Print Hooded Jacket w/ Chain (Black)
+a65|17512227553|60|24577|19859||JJK Cursed Energy Fist - Blue
+a65|109537958593976|90|2349|20725||Cursed Kanye Suit
+a65|126544934364885|60|4280|20659||Cartoony Red Glow Aura Fists
+b3|72921296540307|60|25735|20322|70:138346591763995,71:130633612023739,0:146003345031426|3.0 Boots Leg Warmers Brown Fur Slippers Shoes Y2K
+a66|80952869721947|75|2952|20406||Christmas
+b3|239945183255913|60|6624|20461|70:125546245389980,71:106611875847139,0:3508006357917429|Black Ye Slides w Socks Slippers Shoes Warmers y2k
+b3|631774535637|60|19427|20643|71:95110804854576,70:120882088281605,0:6740073082078326|black emo punk gothic spiked fur boots with studs
+a65|86762374036333|65|1126|20697||Monster Garou (✔)
+b3|240865010755436|60|8393|20689|71:125200804184518,70:82192269182113,0:5404269291588005|Brown Fall Buckle Boots
+a66|135116289495621|65|45325|20197||Ride Chicken Jockey
+a65|118697345771939|60|2077|20659||Cartoony White Glow Aura Fists
+a67|96823446599737|65|3239|20675||Demonic Thorn Aura
+a65|117130516899286|60|2249|20542||Black Crop Top w/ Jean Shorts
+b3|6742264343074|60|2366|20385|70:78830141988027,71:97930915882799,0:2696926455717547|Christmas
+a65|70737100157401|115|18671|20758||Headless
+b3|116228462988955|60|6722|20559|70:96440781194306,71:133633237451255,0:4878337674757272|gothic emo studded fur boots white 1.0 / 3.0
+a67|139298724820490|70|11946|20259||Patel Iced Out Watch
+a67|126798960860832|70|98020|20348||Cinnamoroll Comfy Blanket 3.0
+a65|74021038946450|60|927|20749||✅ Golden
+b3|186910383169890|60|1568|20411|71:98317340187782,70:85006401373086,0:1935949332789913|♡ Christmas Reindeer Slippers
+b3|245095929482347|60|24706|20180|71:116667470860298,70:84700863634231,0:4153704936971963|Doll Platforms Low Red
+a65|15218579614|70|8408|19660||Santa Christmas Gloves
+a64|79910697840261|60|4717|20376||Black Fingerless Gloves
+a65|119369007773840|115|13273|20751||Drake Minion Suit
+a67|101443227254620|120|23291|20413||Cute Hamster Christmas Tree Costume
+a67|106768208158133|70|5805|20000||Fluffy Santa Christmas Arm Warmers
+a67|140309890349876|70|5073|20682||Black Faux Fur Crop Aviator Black Fur Cuffs Jacket
+a65|89871368510830|60|23487|20188||Fake Murder MM2 Troll
+b3|262383038978572|60|14932|20372|70:80323749893520,71:136837555376524,0:1181540729007252|blue red camo cartoony shark slides
+b3|107052799451690|60|8336|20397|70:70747239516658,71:113786127494161,0:4339502042032066|♡ cute white fluffy winter boots
+a67|106121373161619|65|5964|20663||♡ Cute White Music Note Hoodie
+a64|116333928091814|70|3188|20664||Draped Hooded Layer Top (Grey-White)
+b3|19092663708404|60|34321|20180|71:101666678843846,70:86257037805163,0:2696172538604111|Black Doll Platforms Low
+a69|104594398953840|60|22141|20269||Poop Stained Hearts
+a67|121299372793809|120|72215|20347||Bartholomew Bear Bee Costume
+b3|132049778239903|60|7596|20456|71:89821393685769,70:127035932606083,0:1868736195393821|White Fur Boots
+b3|122356936545821|60|20977|20389|71:120376877054464,70:79823013124534,0:3268723190097178|Y2K Fur Boots
+b3|120452023049632|60|3997|20394|71:98058968385001,70:140293301074296,0:4094446489813341|Christmas
+a66|132728234862724|75|167|20764||Plaid Grinch Christmas Pants
+b3|160554657058910|60|28499|20203|70:129919095982810,71:102319045635011,0:893774769519352|Jey 4's White-Black
+a68|101106910590580|70|21489|20543||Cozy Baggy Kitty Sweater (White&Black)
+a68|119675290229562|70|5362|20730||Cute Bow Knit Cardigan (Black N White)
+a64|99002518961778|65|24377|20625||Y2K Goth Lace Up Top w/ Bell Sleeves (White)
+a65|135726095366567|60|27176|20104||Very Long Pink Nails
+a67|81201672486992|70|6835|20558||Both Hands Designer Gold Bracelets
+a66|113729290242994|75|1377|20734||Formal Baggy Businessman Smart Suit Pants Black
+a67|97813302053385|70|2556|20607||Punisher style Black leather punk chain coat
+a66|120894616954061|75|988|20402||Christmas 1.0 Blocky Santa Pants
+b3|155332838727023|60|50150|20192|71:94880807456770,70:140311311736304,0:3559017914180017|Famous Big Feet Human
+a67|75705117531220|70|179|20769||Christmas Grinch Jacket
+a68|130679948146167|70|16105|20389||arm warmers black
+a67|129693939501438|70|6817|20649||Money Spread Hoodie
+a65|105076761743639|65|173|20764||Plaid Grinch Christmas Pajama Top
+a67|95090429631234|70|3548|20404||Kawaii Rudolph The Reindeer Hooded Jacket
+a68|117376025257191|70|25525|20169||Soft Cute Arm Warmers (White)
+b3|10092510768735|60|35750|20559|70:100011472302036,71:93307028628609,0:5136671590269900|gothic emo studded fur boots black 1.0 / 3.0
+a67|139747371973972|70|9852|20595||Black Detective Belt Trench Coat
+a65|140490446933294|115|378|20790||Korblox
+a65|89759303967665|70|2253|20418||Christmas Santa Top
+a68|97979359309058|70|10796|20645||Brown Cozy Off Shoulder Knit Sweater
+b3|223266064277482|60|6166|20322|71:138819895809256,70:84086486700381,0:3829864277915464|3.0 Boots Leg Warmers White Fur Slippers Shoes Y2K
+a66|127977506557958|75|3059|20339||Y2K Jeans n Boots Dark Blue
+a65|87103933600599|120|20595|20178||BIkini Swimsuit Hot Pink
+a68|127732074536771|65|4681|20693||Cute Cozy Knitted Sweater (Black)
+a66|15226422334|75|35080|19661||Cozy Winter Slippers - Brown
+a65|138461590692409|65|5795|20710||Striped Shirt with Shoulder Sweater
+a66|114964013137946|75|5411|20391||Super Sweatpants (Black)
+a66|94077699740919|75|13991|20542||Vintage Baggy Skater Pants (Black)
+a65|78578653249347|115|5712|20752||Make Up Shrek Suit
+b3|102511940912516|60|4960|20255|71:109758784286773,70:128125952613408,0:1550163933399324|Summer Slippers
+a68|77651915929711|70|3733|20649||Cute Preppy Knit Shirt (Black)
+a68|97041787086801|70|1248|20395||Christmas
+a66|109086594527619|75|746|20405||Christmas
+a65|72847067374932|65|1163|20779||EZS - Cream Zip Vest Shirt
+a64|103150422452233|65|2871|20705||Ditsy Print Bow Halter Bubble Top (White)
+a65|127153815305544|70|1234|20642||✅ Black
+a67|112540074543585|70|10568|20684||Kawaii Gyaru Cyan & Pink Bangles
+a66|98714450565309|75|15858|20516||Celana Cargo Hitam & Putih RAZOR FAMS
+b3|114127636773051|60|1262|20743|71:105221549094825,70:133234909203351,0:6184088863108854|White Chunky Designer Sneakers w/ Socks
+a66|97688458070193|75|1662|20540||Y2K Stylish Saggy Skull Boxer Jeans (White )
+a67|137202551609942|70|10220|20608||Baggy Pullover Zipper Jacket (White)
+b3|88830079752991|60|2818|20427|70:92497660095780,71:135595337719681,0:3181391550770197|3.0 Platform Slippers Brown Shoes Fluffy Boots y2k
+a67|111685400991891|70|9700|20696||ʚ♡ɞ oversized vkei emo black leather jacket fur
+a65|98978556176356|115|566|20772||Scary Meme Cat Suit
+a67|112239775771437|60|13924|20486||Cute Ruffled Bow Sleeves in Pink
+a66|137146416353285|75|13132|20542||Vintage Baggy Skater Pants (Light Blue)
+a67|91880513003968|70|875|20773||FS - Croptop Jacket White Checkerboard
+a67|75947760818583|65|8543|20231||(1.0) White Double Outline Avatar Aura
+a65|107451463616551|115|13737|20754||Goofy Starfish Suit
+a66|131045238456888|65|1278|20751||Y2K Washed Blue Jorts with Bandana & Boots
+a67|121346856825781|70|14898|20527||Baggy zipper Streetwear jacket (Brown)
+a64|87981438770195|65|1074|20664||Draped Hooded Layer Top (Black-White)
+a67|119694360722474|60|80780|20088||punk emo alternative spiked bracelets set
+a67|74745855000324|70|143|20769||Christmas Snowflake Jacket
+a67|85882571164348|70|14021|20620||3.0 gothic black gloves w emo bracelets piercings
+b3|243989199665839|60|9955|20349|70:114435384457364,71:75355062925496,0:3577134371335038|ONE TOE FEET
+a67|82917242661627|70|14136|20432||Tactical Gangster White Jacket Set
+a65|138019882538107|70|3367|20403||White Fuzzy Winter Gloves
+a69|87371802535785|65|2528|20698||Emo Mini Black Shorts
+]==]
+function shop.localPages(group,word,sort)
+    local info=shop.groups[group]
+    local allowed={}
+    for key=2,3 do
+        for name in (info[key] or ""):gmatch("%S+") do
+            allowed[(key==2 and "a" or "b")..name]=true
+        end
+    end
+    local terms={}
+    local q=word:lower()
+    for term in q:gmatch("%S+") do
+        -- The category already expresses these generic clothing words.
+        if not ((group==3 and term=="shirt") or (group==4 and term=="pants")
+            or (group==8 and term=="hair") or (group==7 and term=="shoes")) then
+            terms[#terms+1]=term
+        end
+    end
+    local matches={}
+    local function match(name)
+        if #terms==0 then return true end
+        local lower=name:lower()
+        for _,term in ipairs(terms) do if not lower:find(term,1,true) then return false end end
+        return true
+    end
+    for kind,num,id,price,likes,created,parts,title in shop.index:gmatch("([ab])(%d+)|(%d+)|(%d+)|(%d+)|(%d+)|([^|]*)|([^\n]+)") do
+        local typeId=tonumber(num)
+        local name=kind=="a" and shop.numeric[typeId] or shop.bundleTypes[typeId]
+        if name and (group==1 or (group==32 and price=="0") or allowed[kind..name]) and match(title) then
+            matches[#matches+1]={kind,typeId,tonumber(id),tonumber(price),tonumber(likes),tonumber(created),parts,title}
+        end
+    end
+    local column=({[3]=6,[4]=4,[5]=5,[6]=4})[sort]
+    if column then
+        table.sort(matches,function(a,b)
+            if a[column]==b[column] then return a[3]<b[3] end
+            if sort==4 then return a[column]<b[column] end
+            return a[column]>b[column]
+        end)
+    end
+    local feed={first=1,IsFinished=#matches<=60,total=#matches}
+    function feed:AdvanceToNextPageAsync()
+        self.first=self.first+60
+        self.IsFinished=self.first+59>=#matches
+    end
+    function feed:GetCurrentPage()
+        local rows={}
+        for i=self.first,math.min(self.first+59,#matches) do
+            local v=matches[i]
+            local row={Id=v[3],Price=v[4],Name=v[8]}
+            if v[1]=="a" then
+                row.ItemType="Asset"
+                row.AssetType=v[2]
+            else
+                row.ItemType="Bundle"
+                row.BundleType=v[2]
+                row.BundledItems={}
+                for code,item in v[7]:gmatch("(%d+):(%d+)") do
+                    table.insert(row.BundledItems,{Type=code=="0" and "UserOutfit" or "Asset",
+                        AssetType=tonumber(code),Id=tonumber(item)})
+                end
+            end
+            rows[#rows+1]=row
+        end
+        return rows
+    end
+    return feed
 end
 function shop.params(filter,word,group)
     local params=CatalogSearchParams.new()
@@ -2034,15 +3335,17 @@ function shop.params(filter,word,group)
     if group==32 then params.MaxPrice=0 end
     local creator,term=word:match("^by:([^|]+)|?(.*)$")
     if creator then params.CreatorName=creator word=term end
-    params.IncludeOffSale=false
+    params.IncludeOffSale=shop.includeOff==true
     params.SearchKeyword=word
-    params.Limit=30
+    params.Limit=60
     params.SortType=({Enum.CatalogSortType.Relevance,Enum.CatalogSortType.Bestselling,
-        Enum.CatalogSortType.RecentlyCreated,Enum.CatalogSortType.PriceLowToHigh})[filter]
+        Enum.CatalogSortType.RecentlyCreated,Enum.CatalogSortType.PriceLowToHigh,
+        Enum.CatalogSortType.MostFavorited,Enum.CatalogSortType.PriceHighToLow})[filter]
     return params
 end
 local function beginFeed()
     shop.split=nil
+    shop.localResults=false
     request=request+1
     busy,failed,pages=false,false,nil
     results,seen={},{}
@@ -2055,6 +3358,7 @@ fetch=function(advance)
     local token=request
     local filter,word,group=category,shop.keyword or query,shop.group
     local page=pages
+    local localResults=shop.localResults
     busy=true
     failed=false
     draw()
@@ -2068,8 +3372,14 @@ fetch=function(advance)
                 pages=nil
                 return
             end
-            local params=shop.params(filter,word,group)
-            page=game:GetService("AvatarEditorService"):SearchCatalogAsync(params)
+            if shop.offlineMode and not word:match("^by:") then
+                page=shop.localPages(group,word,filter)
+                localResults=true
+            else
+                local params=shop.params(filter,word,group)
+                local editor=game:GetService("AvatarEditorService")
+                page=editor:SearchCatalogAsync(params)
+            end
         else
             page:AdvanceToNextPageAsync()
         end
@@ -2088,59 +3398,80 @@ fetch=function(advance)
     if closing or token~=request then return end
     busy=false
     failed=not ok
-    if not advance and group<=2 and #results==0 and not shop.direct(word) and (not ok or not pages or pages.IsFinished) then
-        local fallback={}
-        for _,e in ipairs(featured) do
-            if not seen[e.id] and string.find(string.lower(e.title),string.lower(word),1,true) then
-                fallback[#fallback+1]=e
-            end
-        end
-        if filter==4 then table.sort(fallback,function(a,b) return a.price<b.price end) end
-        for _,e in ipairs(fallback) do
-            results[#results+1]=e
-            seen[e.id]=true
+    if not advance and not shop.offlineMode and not shop.direct(word) and #results==0
+        and not word:match("^by:") and not ok then
+        local fallback=shop.localPages(group,word,filter)
+        if fallback.total>0 then
+            pages=fallback
+            localResults=true
+            failed=false
+            addRows(fallback:GetCurrentPage())
         end
     end
-    local localResults=false
-    if not advance and not shop.direct(word) and #results==0 and (not ok or not pages or pages.IsFinished) then
-        shop.offline(group,word,filter)
-        localResults=#results>0
-    end
+    shop.localResults=localResults
     if tab~="catalog" or shop.split then return end
     if #results>0 and ((not advance and scrollY()<5) or not hero.Visible) then selected=results[1] end
     empty.Text=ok and "Chưa thấy món phù hợp. Thử từ khóa khác hoặc đổi danh mục." or "Mạng chậm. Bấm Tìm để thử lại hoặc mở Tủ đồ."
     render(results,false)
-    if failed then
+    if not ok then
         issue("Catalog",err)
-        if #results>0 then status("Catalog chưa phản hồi. Đang hiện mẫu đã tải.") end
+        if localResults then status("Catalog bận · Bấm Tìm để thử lại")
+        elseif #results>0 then status("Catalog chưa phản hồi · Thử lại để tải tiếp") end
     else
-        status(#results..(localResults and " mẫu dự phòng" or " kết quả")..(canLoad() and "  ·  Cuộn để xem thêm" or ""))
+        local count=localResults and (#results.."/"..pages.total.." mục dự phòng") or (#results.." kết quả")
+        if pages and pages.IsFinished and not localResults then count=count.." · Hết trang Roblox" end
+        status(count..(canLoad() and "  ·  Cuộn để xem thêm" or ""))
     end
 end
 local function reload(infer)
     if closing then return end
     query=input.Text:match("^%s*(.-)%s*$")
     local auto,term=shop.parse(query)
+    if shop.direct(query) or query:match("^by:") then shop.offlineMode=false end
     if infer and auto then shop.group=auto end
+    if infer and not auto and shop.inferred then shop.group=1 end
+    if infer then shop.inferred=auto~=nil end
     shop.keyword=term
-    if infer and auto then
-        local x=shop.buttons[auto].Position.X and shop.buttons[auto].Position.X.Offset or 0
+    if shop.quick[shop.group] then
+        local pos=shop.quick[shop.group].Position
+        local x=pos.X and pos.X.Offset or 0
         strip.CanvasPosition=Vector2.new(math.max(0,(x-30)*scale.Scale),0)
     end
     markFilters()
     beginFeed()
     fetch(false)
 end
+function shop.selectGroup(n)
+    if tab~="catalog" then return end
+    menu.Visible=false
+    shop.inferred=false
+    if n~=shop.group then input.Text="" end
+    shop.group=n
+    reload(false)
+end
 for i,button in ipairs(shop.buttons) do
     local n=i
-    button.Activated:Connect(function()
-        if tab~="catalog" then return end
-        menu.Visible=false
-        if n~=shop.group then input.Text="" end
-        shop.group=n
-        reload(false)
-    end)
+    button.Activated:Connect(function() shop.selectGroup(n) end)
+    if shop.quick[n] then shop.quick[n].Activated:Connect(function() shop.selectGroup(n) end) end
 end
+shop.off.Activated:Connect(function()
+    shop.includeOff=not shop.includeOff
+    shop.offlineMode=false
+    menu.Visible=false
+    reload(false)
+end)
+shop.localOnly.Activated:Connect(function()
+    shop.offlineMode=not shop.offlineMode
+    shop.includeOff=not shop.offlineMode
+    menu.Visible=false
+    reload(false)
+end)
+shop.reset.Activated:Connect(function()
+    shop.includeOff,shop.offlineMode=true,false
+    input.Text=""
+    category=1
+    shop.selectGroup(1)
+end)
 local catalogScroll=0
 local previousTab="catalog"
 local serverQuery=""
@@ -2151,10 +3482,12 @@ updateLine=function()
     local index=tab=="server" and 2 or (tab=="picks" and 3 or 1)
     for i,b in ipairs(nav) do
         b.TextColor3=i==index and ink or muted
+        b.BackgroundColor3=i==index and accent or slate
+        b.BackgroundTransparency=i==index and .2 or .65
     end
     local rw=layoutWidth
     local w=(rw-16)/3
-    place(underline,(index-1)*(w+8)+12,36,w-24,3)
+    place(underline,(index-1)*(w+8)+w*.32,34,w*.36,2)
 end
 show=function(nextTab)
     if tab=="catalog" then
@@ -2179,7 +3512,7 @@ show=function(nextTab)
     shop.inspect.Visible=preview~=nil and not loading
     saveSet.Visible=preview~=nil and not loading and wardrobe.Visible
     message.Size=UDim2.fromOffset(shop.panelWidth-(saveSet.Visible and 230 or 140),36)
-    if not wardrobe.Visible then return end
+    if not wardrobe.Visible then glass.source.Text="BHUB  10" return end
     hero.Visible=true
     local isServer=tab=="server"
     playerSearch=isServer
@@ -2450,6 +3783,7 @@ local function configureGraphics()
         frames,seconds=frames+1,seconds+dt
         if seconds>=1 then
             fps=math.floor(frames/seconds+0.5)
+            glass.sample(fps)
             frames,seconds=0,0
             label()
         end
