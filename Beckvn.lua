@@ -1,4 +1,4 @@
--- Bhub v15 • Local avatar studio for Roblox. UI, appearance and graphics are client-only.
+-- Bhub v16 • Local avatar studio for Roblox. UI, appearance and graphics are client-only.
 local Players=game:GetService("Players")
 local player=Players.LocalPlayer
 local parent=player:WaitForChild("PlayerGui")
@@ -9,13 +9,331 @@ if parent:FindFirstChild("MobileFPSPanel") then
 	return
 end
 local rgb=Color3.fromRGB
-local bg,slate,tile,ink,muted=rgb(221,221,222),rgb(245,245,246),rgb(232,232,233),rgb(24,24,26),rgb(58,58,61)
-local accent,lilac,mint,red=rgb(38,38,40),rgb(66,66,68),rgb(59,59,62),rgb(157,44,49)
+local bg,slate,tile,ink,muted=rgb(220,219,225),rgb(245,245,246),rgb(241,241,245),rgb(28,27,34),rgb(75,74,84)
+local accent,lilac,mint,red=rgb(38,37,45),rgb(83,80,94),rgb(39,95,76),rgb(146,38,51)
 -- Glass uses static, local UI surfaces. No scene blur, animation loop or screen capture.
-local glass={effects={},mode=1,light=false,low=0,high=0}
+local glass={white=rgb(255,255,255),effects={},mode=1,light=false,low=0,high=0}
+-- Presentation preferences belong to this panel and never change the world or the avatar.
+glass.dark=false
+glass.english=false
+glass.strings={}
+glass.colors={}
+glass.gradients={}
+glass.palette={}
+glass.en={
+	["Giảm lag"]="Performance",
+	["Khác"]="More",
+	["Tất cả"]="All",
+	["Bộ skin"]="Bundles",
+	["Áo"]="Tops",
+	["Quần"]="Pants",
+	["Khoác"]="Layers",
+	["Váy"]="Dresses",
+	["Giày"]="Shoes",
+	["Tóc"]="Hair",
+	["Mũ"]="Hats",
+	["Mặt"]="Face",
+	["Cổ"]="Neck",
+	["Vai"]="Shoulder",
+	["Lưng"]="Back",
+	["Trước"]="Front",
+	["Eo"]="Waist",
+	["Đầu"]="Heads",
+	["Đầu động"]="Dynamic heads",
+	["Áo 3D"]="3D tops",
+	["Quần 3D"]="3D pants",
+	["Áo in"]="T-shirts",
+	["Áo 2D"]="2D tops",
+	["Quần 2D"]="2D pants",
+	["Mày, mi"]="Brows & lashes",
+	["Mặt 2D"]="2D faces",
+	["Động tác"]="Moves",
+	["Cơ thể"]="Body",
+	["Thân"]="Torso",
+	["Miễn phí"]="Free",
+	["Mắt"]="Eyes",
+	["Môi"]="Lips",
+	["Nền mặt"]="Foundation",
+	["Trang phục"]="Clothing",
+	["Phụ kiện"]="Accessories",
+	["Áo len"]="Sweaters",
+	["Áo khoác"]="Jackets",
+	["Quần đùi"]="Shorts",
+	["Áo thun 3D"]="3D T-shirts",
+	["Lông mày"]="Eyebrows",
+	["Lông mi"]="Eyelashes",
+	["Phụ kiện mặt"]="Face items",
+	["Giày lẻ"]="Single shoes",
+	["Tay & chân"]="Limbs",
+	["Áo Classic"]="Classic shirt",
+	["Quần Classic"]="Classic pants",
+	["Quần ngắn"]="Shorts",
+	["Gói chuyển động"]="Animation pack",
+	["Biểu cảm"]="Emote",
+	["Giày trái"]="Left shoe",
+	["Giày phải"]="Right shoe",
+	["Trang điểm"]="Makeup",
+	["Trang điểm mắt"]="Eye makeup",
+	["Son môi"]="Lipstick",
+	["Đứng"]="Idle",
+	["Đi bộ"]="Walk",
+	["Chạy"]="Run",
+	["Nhảy"]="Jump",
+	["Rơi"]="Fall",
+	["Bơi"]="Swim",
+	["Leo"]="Climb",
+	["Tay phải"]="Right arm",
+	["Tay trái"]="Left arm",
+	["Chân trái"]="Left leg",
+	["Chân phải"]="Right leg",
+	["Ngừng bán"]="Off sale",
+	["Trong gói"]="In bundle",
+	["Avatar công khai"]="Public avatar",
+	["Bộ Roblox"]="Roblox outfit",
+	["Chưa có giá"]="No price",
+	["Tách bộ"]="Unpack",
+	["Mặc ngay"]="Try on",
+	["Ngẫu nhiên"]="Random",
+	["ĐANG CHỌN"]="SELECTED",
+	["Máy chủ"]="Server",
+	["Tủ đồ"]="Closet",
+	["Tên, ID, @user"]="Name, ID, @user",
+	["Tên hoặc @username"]="Name or @username",
+	["Bộ lọc"]="Filters",
+	["Đề xuất"]="Recommended",
+	["Bán chạy"]="Top sellers",
+	["Mới"]="New",
+	["Giá thấp"]="Price ↑",
+	["Yêu thích nhất"]="Most liked",
+	["Giá cao"]="Price ↓",
+	["Có sẵn"]="Featured",
+	["Đã lưu"]="Saved",
+	["Đã thử"]="Recent",
+	["Đang mặc"]="Wearing",
+	["Xem thêm"]="Load more",
+	["Bộ lọc và danh mục"]="Filters & categories",
+	["SẮP XẾP"]="SORT BY",
+	["NGUỒN KẾT QUẢ"]="SOURCES",
+	["KHÁM PHÁ"]="EXPLORE",
+	["ÁO QUẦN"]="CLOTHING",
+	["ĐẦU & KHUÔN MẶT"]="HEAD & FACE",
+	["PHỤ KIỆN"]="ACCESSORIES",
+	["CHUYỂN ĐỘNG & CƠ THỂ"]="MOTION & BODY",
+	["Đồ ngừng bán"]="Off-sale items",
+	["Kho dự phòng"]="Offline catalog",
+	["Tương tự"]="Similar",
+	["Đặt lại"]="Reset",
+	["Trở lại"]="Back",
+	["Bật giảm lag"]="Enable",
+	["CHI TIẾT MUỐN GIẢM"]="REDUCE",
+	["Bóng đổ"]="Shadows",
+	["Hiệu ứng"]="Effects",
+	["Trang trí"]="Details",
+	["Tự giảm viền sáng khi FPS thấp. Giữ chất liệu avatar."]="Reduce highlights at low FPS. Keep avatar materials.",
+	["Giảm viền sáng, giữ chuyển động và chất liệu."]="Fewer highlights. Motion and materials stay on.",
+	["Hiệu ứng kính tĩnh, giữ nguyên chất liệu avatar."]="Static glass. Avatar materials stay on.",
+	["Giao diện  ·  Tự động"]="Glass  ·  Auto",
+	["Giao diện  ·  Nhẹ"]="Glass  ·  Lite",
+	["Giao diện  ·  Kính"]="Glass  ·  Full",
+	["Dáng tĩnh"]="Still",
+	["Dáng tự động"]="Auto pose",
+	["Ẩn menu để chụp ảnh"]="Hide menu for photo",
+	["Ẩn trong 10s"]="Hide for 10s",
+	["Ẩn trong 20s"]="Hide for 20s",
+	["Ẩn trong 5s"]="Hide for 5s",
+	["Đặt lại nút"]="Reset button",
+	["Đóng Bhub"]="Close Bhub",
+	["Lưu bộ"]="Save look",
+	["Về gốc"]="Reset",
+	["Chỉ hiển thị trên máy bạn. Giá có sẵn là giá tham khảo. Không phát sinh giao dịch."]="Local preview only. Prices are estimates. No purchases.",
+	["Không dựng được mẫu R15 · Thử lại"]="Could not load R15. Try again.",
+	["Roblox chưa trả về bộ này · Thử lại"]="Outfit unavailable. Try again.",
+	["Đang tải…"]="Loading…",
+	["Thử lại"]="Retry",
+	["Xóa bộ lọc"]="Clear filters",
+	["Xem tất cả"]="Show all",
+	["Mở Catalog"]="Open catalog",
+	["DỰ PHÒNG"]="OFFLINE",
+	["MÁY CHỦ"]="SERVER",
+	["Chưa có kết quả"]="No results",
+	["Người chơi"]="Player",
+	["Bộ trang phục"]="Outfit",
+	["Tháo"]="Remove",
+	["Sao chép"]="Copy",
+	["Phát thử"]="Play",
+	["Chưa có mẫu để chọn."]="Nothing to select yet.",
+	["Roblox chưa phát được động tác này."]="Cannot play this animation yet.",
+	["Chưa có người chơi khác trong máy chủ."]="No other players in this server.",
+	["Không tìm thấy người chơi."]="No players found.",
+	["Không có người chơi phù hợp."]="No matching players.",
+	["Phòng thử 3D"]="3D fitting room",
+	["Quay lại"]="Back",
+	["Cận mặt"]="Face",
+	["Toàn thân"]="Full body",
+	["Kéo để xoay · Chạm tên dáng để đổi"]="Drag to rotate · Tap the pose to switch",
+	["Kéo để xoay · Đang tải chuyển động"]="Drag to rotate · Loading animation",
+	["Đang dựng mẫu 3D…"]="Loading 3D model…",
+	["Đang tải"]="Loading",
+	["Phòng thử"]="Fitting room",
+	["Tùy biến"]="Custom",
+	["Chuẩn bị mẫu"]="Prepare model",
+	["Đọc dáng"]="Read pose",
+	["Đặt mẫu"]="Position model",
+	["Đồng bộ góc nhìn"]="Match view",
+	["Đồng bộ"]="Sync",
+	["Đã trở về nhân vật gốc."]="Original avatar restored.",
+	["Đã về trang phục gốc."]="Original outfit restored.",
+	["Chờ nhân vật xuất hiện."]="Waiting for your avatar.",
+	["Phối đồ"]="Styling",
+	["Kiểm tra dáng R15"]="R15 check",
+	["Tạo trang phục"]="Build outfit",
+	["Hiển thị"]="Display",
+	["Đã tháo món cuối cùng."]="Last item removed.",
+	["Hiển thị trực tiếp trên nhân vật gốc."]="Shown directly on your avatar.",
+	["Một số khớp dùng dáng gốc."]="Some joints use the original pose.",
+	["Đã đồng bộ dáng."]="Pose synced.",
+	["Thiếu khớp chuẩn. Hiển thị dáng tĩnh."]="Missing joints. Showing a still pose.",
+	["Đã sao chép"]="Copied",
+	["Đã mặc"]="Wearing",
+	["Đã tháo"]="Removed",
+	["Chưa phát được động tác · Giữ dáng gốc"]="Animation unavailable · Original pose kept",
+	["Thử emote khi đứng yên"]="Stand still to preview this emote",
+	["Đã đổi đầu · Chọn Bộ skin để đổi thân"]="Head changed · Choose Bundles for bodies",
+	["Giữ dáng đứng để chụp ảnh."]="Hold still for photos.",
+	["Tự chọn dáng theo nhân vật."]="Follow the avatar’s pose.",
+	["Chưa có mẫu nào."]="No items yet.",
+	["Dùng dấu trang trên ảnh để lưu bộ bạn thích trong phiên này."]="Bookmark an item to save it for this session.",
+	["Chọn một món trong Catalog để bắt đầu phối đồ."]="Choose an item in Catalog to start styling.",
+	["Những bộ đã mặc thử sẽ xuất hiện tại đây."]="Looks you try will appear here.",
+	["Đã trở lại Catalog."]="Back to Catalog.",
+	["Đang đọc các món trong bộ…"]="Loading bundle contents…",
+	["Roblox chưa trả về các món có thể thử riêng."]="No separate items available yet.",
+	["Đã lọc"]="Filtered",
+	["Bấm Trở lại trước khi tìm gợi ý khác."]="Go back to see more suggestions.",
+	["Chọn một món hoặc một bộ từ Catalog trước."]="Select an item or bundle first.",
+	["Đang tìm món tương tự…"]="Finding similar items…",
+	["Gợi ý"]="Suggestions",
+	["Roblox chưa gợi ý thêm cho món này."]="No more suggestions for this item.",
+	["Thử từ khóa khác hoặc đổi danh mục."]="Try another search or category.",
+	["Chạm kính lúp để thử lại."]="Tap search to retry.",
+	["Catalog bận · Bấm Tìm để thử lại"]="Catalog busy · Tap search to retry",
+	["Catalog chưa phản hồi · Thử lại để tải tiếp"]="Catalog unavailable · Retry to load more",
+	["Chụp ảnh & cài đặt"]="Photos & settings",
+	["Không có kết quả. Thử từ khóa khác."]="No results. Try another keyword.",
+	["Chọn Bộ skin để thử cả bộ."]="Choose Bundles to try a full outfit.",
+	["Bộ đã lưu và đã mặc được giữ trong phiên này."]="Saved looks and history last for this session.",
+	["Đã lưu vào Tủ đồ trong phiên này."]="Saved to Closet for this session.",
+	["Đã về nhân vật gốc."]="Original avatar restored.",
+	["Sẽ mặc lại khi hồi sinh."]="Restoring your look on respawn.",
+	["Chưa thể mặc lại trên nhân vật này."]="Cannot restore the look on this avatar.",
+	["Chọn một món hoặc thử Ngẫu nhiên."]="Choose an item or tap Random.",
+	["Đang quét  ·  Chạm để tắt"]="Scanning  ·  Tap to stop",
+	["Tắt giảm tải"]="Turn off performance mode",
+	["Đang áp dụng lựa chọn…"]="Applying settings…",
+	["Đang khôi phục…"]="Restoring…",
+	["Bật giảm tải"]="Enable performance mode",
+	["Giao diện & thông tin"]="Appearance & info",
+	["Giao diện & thông tin  ·  v16"]="Appearance & info  ·  v16",
+	["Sáng"]="Light",
+	["Tối"]="Dark",
+	["NGÔN NGỮ"]="LANGUAGE",
+	["GIAO DIỆN"]="APPEARANCE",
+	["Mới trong Bhub v16"]="New in Bhub v16",
+	["Kính sáng và tối, menu song ngữ. Dấu chọn trên thẻ, tìm kiếm và bộ lọc mới."]="Light and dark glass, two languages, selection marks, new search and filters.",
+}
+function glass.translate(s)
+	if not glass.english then return s end
+	if glass.en[s] then return glass.en[s] end
+	local num,rest=s:match("^(%d+)(.*)$")
+	if num then
+		if rest==" hiệu ứng và chi tiết đã giảm" then return num.." effects and details reduced" end
+		if rest==" món" then return num..(num=="1" and " item" or " items") end
+		if rest:find(" người chơi",1,true) then return num.." players · Select one and tap Copy" end
+		if rest:find(" món ·",1,true) then return num.." items · Tap one to try it" end
+		if rest:find(" gợi ý",1,true) then return num.." Roblox suggestions" end
+		if rest:find(" kết quả",1,true) or rest:find(" mục dự phòng",1,true) then
+			local t=s:gsub(" kết quả"," results"):gsub(" mục dự phòng"," offline items")
+			return (t:gsub("Hết trang Roblox","End of results"):gsub("Cuộn để xem thêm","Scroll for more"))
+		end
+	end
+	if s:find("^Bộ %d+") then return (s:gsub("^Bộ ","Look "):gsub(" đã lưu trong Tủ đồ › Đã lưu%."," saved in Closet › Saved.")) end
+	if s:find("^Đang tải ") then return (s:gsub("^Đang tải ","Loading ")) end
+	if s:find("^Đã bỏ lưu ") then return (s:gsub("^Đã bỏ lưu ","Unsaved ")) end
+	if s:find("^Chưa phát được ") then return "Cannot play animation · Original pose kept" end
+	local first,tail=s:match("^(.-) · (.+)$")
+	if first then
+		if tail=="Xem lỗi ở Khác" then return (glass.en[first] or first).." · See More for details" end
+		if tail:find(" · Dáng tĩnh$") then tail=tail:gsub(" · Dáng tĩnh$"," · Still") end
+		return (glass.en[first] or first).." · "..(glass.en[tail] or tail)
+	end
+	local top,note=s:match("^(.-)\n(.*)$")
+	if top then return top.."\n"..(glass.en[note] or note) end
+	return s
+end
+function glass.say(o,s)
+	glass.strings[o]=s
+	o.Text=glass.translate(s)
+end
+function glass.key(c)
+	return math.round(c.R*255)*65536+math.round(c.G*255)*256+math.round(c.B*255)
+end
+do
+	local function pair(day,night) glass.palette[glass.key(day)]=night end
+	pair(bg,rgb(32,32,39))
+	pair(slate,rgb(44,44,53))
+	pair(tile,rgb(55,55,65))
+	pair(ink,rgb(247,246,251))
+	pair(muted,rgb(202,201,213))
+	pair(lilac,rgb(201,199,216))
+	pair(accent,rgb(243,241,250))
+	pair(red,rgb(255,166,178))
+	pair(mint,rgb(137,225,188))
+	pair(glass.white,rgb(63,62,74))
+	pair(rgb(176,174,185),rgb(15,14,21))
+	pair(rgb(222,221,229),rgb(77,75,89))
+	pair(rgb(255,239,239),rgb(79,40,50))
+	pair(rgb(232,245,237),rgb(31,67,57))
+	pair(rgb(255,234,234),rgb(80,39,47))
+	pair(rgb(152,69,97),rgb(255,167,194))
+end
+function glass.shade(o,key,c)
+	if not glass.dark then return c end
+	if key=="Color" and c==glass.white then
+		return o.Thickness>1 and rgb(147,146,165) or rgb(97,96,113)
+	end
+	if key=="BackgroundColor3" and o.Name=="Wardrobe" then return rgb(42,41,52) end
+	if key=="BackgroundColor3" and (o.Name=="Hero" or o.Name=="Utilities" or o.Name=="Backdrop") then return rgb(63,62,75) end
+	if key=="BackgroundColor3" and o.Name=="Selection" then return rgb(84,83,98) end
+	if key=="BackgroundColor3" and o.Name=="TabShadow" then return rgb(0,0,0) end
+	if (key=="TextColor3" and (c==slate or c==glass.white)) or (key=="BackgroundColor3" and o.Name=="Line" and c==glass.white) then return rgb(26,25,33) end
+	return glass.palette[glass.key(c)] or c
+end
+function glass.paint(o,key,c)
+	local record=glass.colors[o]
+	if not record then record={} glass.colors[o]=record end
+	record[key]=c
+	o[key]=glass.shade(o,key,c)
+end
+function glass.setTheme(dark)
+	glass.dark=dark
+	for o,props in pairs(glass.colors) do
+		for key,c in pairs(props) do o[key]=glass.shade(o,key,c) end
+	end
+	for g,normal in pairs(glass.gradients) do
+		g.Color=dark and normal.night or normal.day
+	end
+end
+
 local function ui(kind,owner,props,radius)
 	local obj=Instance.new(kind)
-	for k,v in pairs(props) do obj[k]=v end
+	for k,v in pairs(props) do
+		if k=="Text" and kind~="TextBox" and v~="" then
+			glass.say(obj,v)
+		elseif k=="TextColor3" or k=="PlaceholderColor3" or k=="ScrollBarImageColor3"
+			or (k=="BackgroundColor3" and props.BackgroundTransparency~=1) or (k=="Color" and kind=="UIStroke") then
+			glass.paint(obj,k,v)
+		else obj[k]=v end
+	end
 	if radius then Instance.new("UICorner",obj).CornerRadius=UDim.new(0,radius) end
 	obj.Parent=owner
 	return obj
@@ -37,44 +355,84 @@ local function stroke(o,color)
 end
 function glass.surface(o,alpha,strong)
 	o.BackgroundTransparency=alpha
-	local edge=stroke(o,rgb(255,255,255))
-	edge.Thickness=strong and 1.15 or 1
-	edge.Transparency=strong and .19 or .52
+	local edge=stroke(o,glass.white)
+	edge.Thickness=strong and 1.45 or 1
+	edge.Transparency=strong and .06 or .46
 	if strong then
-		local sheen=gradient(edge,rgb(255,255,255),rgb(160,160,164))
-		sheen.Rotation=76
+		-- Opposing highlights break up the contour without adding a screen blur.
+		local sheen=gradient(edge,glass.white,glass.white)
+		sheen.Color=ColorSequence.new({
+			ColorSequenceKeypoint.new(0,glass.white),
+			ColorSequenceKeypoint.new(.17,glass.white),
+			ColorSequenceKeypoint.new(.44,rgb(164,161,178)),
+			ColorSequenceKeypoint.new(.78,glass.white),
+			ColorSequenceKeypoint.new(1,rgb(175,174,184))
+		})
+		sheen.Rotation=48
 		table.insert(glass.effects,sheen)
 	end
 	table.insert(glass.effects,edge)
 	return o
 end
+function glass.finish(g)
+	table.insert(glass.effects,g)
+	return g
+end
 function glass.panel(o,alpha)
-	o.BackgroundColor3=slate
-	local g=gradient(o,slate,bg)
-	g.Rotation=73
+	-- The base colour is also the fallback when the device disables the material.
+	glass.paint(o,"BackgroundColor3",slate)
+	local inset=o.Name=="Hero" or o.Name=="Utilities" or o.Name=="Backdrop"
+	local g=glass.finish(gradient(o,slate,bg))
+	g.Rotation=inset and 52 or 76
 	g.Color=ColorSequence.new({
-		ColorSequenceKeypoint.new(0,slate),
-		ColorSequenceKeypoint.new(.14,rgb(230,230,232)),
-		ColorSequenceKeypoint.new(.54,rgb(211,211,214)),
-		ColorSequenceKeypoint.new(.91,rgb(222,222,224)),
-		ColorSequenceKeypoint.new(1,slate)
+		ColorSequenceKeypoint.new(0,glass.white),
+		ColorSequenceKeypoint.new(.24,inset and rgb(248,247,253) or rgb(237,237,242)),
+		ColorSequenceKeypoint.new(.68,inset and rgb(235,233,245) or rgb(219,218,226)),
+		ColorSequenceKeypoint.new(1,inset and glass.white or rgb(239,238,244))
 	})
-	return glass.surface(o,alpha,true)
+	glass.gradients[g]={day=g.Color,night=ColorSequence.new({
+		ColorSequenceKeypoint.new(0,glass.white),
+		ColorSequenceKeypoint.new(.39,rgb(204,204,218)),
+		ColorSequenceKeypoint.new(.74,rgb(163,161,178)),
+		ColorSequenceKeypoint.new(1,rgb(220,218,231))
+	})}
+	if o.Name=="Wardrobe" or inset then
+		g.Transparency=NumberSequence.new({
+			NumberSequenceKeypoint.new(0,0),
+			NumberSequenceKeypoint.new(.5,inset and .05 or .105),
+			NumberSequenceKeypoint.new(1,.01)
+		})
+	end
+	return glass.surface(o,math.min(alpha,inset and .10 or .115),true)
+end
+function glass.brand(o)
+	glass.paint(o,"BackgroundColor3",accent)
+	glass.surface(o,.02,true)
+	local shine=glass.finish(gradient(o,glass.white,rgb(124,121,148)))
+	shine.Color=ColorSequence.new({
+		ColorSequenceKeypoint.new(0,glass.white),
+		ColorSequenceKeypoint.new(.32,rgb(203,201,220)),
+		ColorSequenceKeypoint.new(.68,rgb(130,127,150)),
+		ColorSequenceKeypoint.new(1,glass.white)
+	})
+	shine.Rotation=62
+	glass.gradients[shine]={day=shine.Color,night=ColorSequence.new(glass.white,rgb(203,202,222))}
 end
 -- Twenty-unit icons built from rounded strokes. No emoji fonts or remote image assets.
-function glass.icon(parent,name,x,y)
+function glass.icon(parent,name,x,y,tint)
+	local color=tint or ink
 	local holder=rect(parent,"Glyph",0,0,20,20)
 	holder.Position=UDim2.new(.5,x-10,.5,y-10)
 	local function line(x1,y1,x2,y2)
 		local dx,dy=x2-x1,y2-y1
-		local bar=rect(holder,"Line",0,0,math.sqrt(dx*dx+dy*dy)+1,1.8,ink,2)
+		local bar=rect(holder,"Line",0,0,math.sqrt(dx*dx+dy*dy)+1,1.8,color,2)
 		bar.AnchorPoint=Vector2.new(.5,.5)
 		bar.Position=UDim2.fromOffset((x1+x2)/2,(y1+y2)/2)
 		bar.Rotation=math.deg(math.atan2(dy,dx))
 	end
 	local function ring(x0,y0,w,h,r)
 		local cell=rect(holder,"Ring",x0,y0,w,h,nil,r)
-		stroke(cell,ink).Thickness=1.65
+		stroke(cell,color).Thickness=1.65
 	end
 	local function path(coords)
 		for i=1,#coords-3,2 do line(coords[i],coords[i+1],coords[i+2],coords[i+3]) end
@@ -94,6 +452,11 @@ function glass.icon(parent,name,x,y)
 	elseif name=="filter" then
 		line(2,6,5,6) ring(5,3.5,5,5,3) line(10,6,18,6)
 		line(2,14,10,14) ring(10,11.5,5,5,3) line(15,14,18,14)
+	elseif name=="check" then
+		path({5,10,8.5,13.5,15,6.5})
+	elseif name=="reset" then
+		path({3,8,6,4,12,3,16,6,17,12,13,16,7,16,4,13})
+		path({3,3,3,8,8,8})
 	elseif name=="bookmark" then
 		path({4,17.5,4,3,5,2,15,2,16,3,16,17.5,10,13.5,4,17.5})
 	elseif name=="back" then
@@ -110,15 +473,25 @@ function glass.icon(parent,name,x,y)
 	end
 	return holder
 end
+function glass.tint(holder,color)
+	for _,part in ipairs(holder:GetChildren()) do
+		local border=part:FindFirstChildOfClass("UIStroke")
+		if border then glass.paint(border,"Color",color) else glass.paint(part,"BackgroundColor3",color) end
+	end
+end
+function glass.depth(visible)
+	for _,shadow in ipairs(glass.shadows) do shadow.Visible=visible and not glass.light end
+end
 function glass.apply(light)
 	glass.low,glass.high=0,0
 	if light~=glass.light then
 		glass.light=light
+		glass.depth(glass.root.Visible)
 		for _,v in ipairs(glass.effects) do v.Enabled=not light end
 	end
 	if glass.control then
-		glass.control.Text="Giao diện  ·  "..({"Tự động","Nhẹ","Kính"})[glass.mode]
-		glass.note.Text=light and "Giảm viền sáng, giữ chuyển động và chất liệu." or "Hiệu ứng kính tĩnh, giữ nguyên chất liệu avatar."
+		glass.say(glass.control,"Giao diện  ·  "..({"Tự động","Nhẹ","Kính"})[glass.mode])
+		glass.say(glass.note,light and "Giảm viền sáng, giữ chuyển động và chất liệu." or "Hiệu ứng kính tĩnh, giữ nguyên chất liệu avatar.")
 	end
 end
 function glass.sample(fps)
@@ -143,7 +516,7 @@ local function btn(owner,id,x,y,w,h,str,color)
 	local corner=b:FindFirstChildOfClass("UICorner")
 	corner.CornerRadius=UDim.new(0,id:match("^Item") and 19 or 30)
 	if id:match("^Category") or id:match("^Group") then
-		b.BackgroundTransparency=.36
+		b.BackgroundTransparency=.22
 	elseif id:match("^Item") then
 		b.BackgroundTransparency=.24
 	elseif primary then
@@ -151,7 +524,7 @@ local function btn(owner,id,x,y,w,h,str,color)
 	elseif id=="Browse" or id=="Server" or id=="Picks" then
 		b.BackgroundTransparency=1
 	else
-		glass.surface(b,.23,false)
+		glass.surface(b,.14,false)
 	end
 	if owner:IsA("ScrollingFrame") then glass.watch(b,owner) end
 	return b
@@ -161,14 +534,26 @@ local function pic(owner,id,x,y,w,h)
 		ScaleType=Enum.ScaleType.Fit}),x,y,w,h)
 end
 local function highlight(b,on)
-	b.BackgroundColor3=on and accent or tile
-	b.TextColor3=on and slate or ink
-	b.BackgroundTransparency=on and .015 or .37
+	glass.paint(b,"BackgroundColor3",on and accent or tile)
+	glass.paint(b,"TextColor3",on and slate or ink)
+	b.BackgroundTransparency=on and .01 or .21
+	b.Font=on and Enum.Font.GothamBold or Enum.Font.GothamMedium
 end
 local gui=ui("ScreenGui",parent,{Name="MobileFPSPanel",ResetOnSpawn=false,DisplayOrder=25,
 	ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
+-- Keep the shadow behind the panel and away from the input hit targets.
+glass.shadows={}
+for i=1,3 do
+	local shadow=rect(gui,"FloatShadow"..i,0,0,1,1,rgb(28,24,38),32)
+	shadow.AnchorPoint=Vector2.new(.5,.5)
+	shadow.Active=false
+	shadow.BackgroundTransparency=({.90,.935,.966})[i]
+	glass.shadows[i]=shadow
+end
 local panel=rect(gui,"Wardrobe",0,0,628,364,bg,30)
+glass.root=panel
 panel.Active=true
+panel.ZIndex=2
 panel.AnchorPoint=Vector2.new(.5,.5)
 panel.Position=UDim2.fromScale(.5,.5)
 glass.panel(panel,.22)
@@ -177,8 +562,8 @@ local inputService=game:GetService("UserInputService")
 local opener=ui("TextButton",gui,{Name="Open",Text="",TextSize=15,Font=Enum.Font.GothamBold,
 	TextColor3=ink,BackgroundColor3=ink,BorderSizePixel=0,AutoButtonColor=false,
 	Size=UDim2.fromOffset(52,52),Active=true,Visible=false},26)
-glass.panel(opener,.16)
-local launcherLabel=text(opener,"LauncherLabel",0,0,52,52,"Bhub",14,ink)
+glass.brand(opener)
+local launcherLabel=text(opener,"LauncherLabel",0,0,52,52,"Bhub",14,glass.white)
 launcherLabel.TextXAlignment=Enum.TextXAlignment.Center
 local drag,buttonX,buttonY=nil,14,84
 local function dock(x,y)
@@ -225,6 +610,9 @@ function glass.moveMenu(x,y)
 	glass.x=math.clamp(x,-left,left)
 	glass.y=math.clamp(y,-top,top+glass.h*.45)
 	panel.Position=UDim2.new(.5,glass.x,.5,glass.y)
+	for i,shadow in ipairs(glass.shadows) do
+		shadow.Position=UDim2.new(.5,glass.x,.5,glass.y+scale.Scale*(1+i*1.65))
+	end
 end
 function glass.pan(d,dx,dy)
 	local f=d.frame
@@ -262,23 +650,27 @@ local ended=inputService.InputEnded:Connect(function(ev)
 	if drag.frame or drag.header then drag=nil return end
 	local tap=not drag.dragged and dx*dx+dy*dy<49 and ev.UserInputState~=Enum.UserInputState.Cancel
 	drag=nil
-	if tap and gui.Enabled and opener.Visible then panel.Visible=true opener.Visible=false end
+	if tap and gui.Enabled and opener.Visible then panel.Visible=true opener.Visible=false glass.depth(true) end
 end)
 local blurred=inputService.WindowFocusReleased:Connect(function() drag=nil end)
 local logo=rect(panel,"Logo",16,12,40,40,ink,20)
-glass.panel(logo,.08)
+glass.brand(logo)
 do
-	local mark=text(logo,"Monogram",0,-1,40,40,"b",27,ink)
+	local mark=text(logo,"Monogram",0,-1,40,40,"b",27,glass.white)
 	mark.TextXAlignment=Enum.TextXAlignment.Center
 end
 text(panel,"Brand",66,10,80,24,"Bhub",20)
 glass.source=text(panel,"Subtitle",67,34,77,14,"ROBLOX",10,lilac)
 local badge=text(panel,"FPS",0,0,72,34,"— FPS",13,mint)
 badge.TextXAlignment=Enum.TextXAlignment.Center
+glass.paint(badge,"BackgroundColor3",rgb(232,245,237))
+badge.BackgroundTransparency=.15
+ui("UICorner",badge,{CornerRadius=UDim.new(0,18)})
 local hide=btn(panel,"Hide",0,0,40,38,"")
 glass.icon(hide,"fold",0,0)
 hide.TextSize=23
 local graphics=btn(panel,"Graphics",0,0,96,38,"Giảm lag",slate)
+graphics.TextSize=12
 local settings=btn(panel,"Settings",0,0,72,38,"Khác",slate)
 -- Marketplace taxonomy and per-slot replacement rules.
 local shop={includeOff=true,group=1,buttons={},saved={},nextSave=0}
@@ -401,7 +793,14 @@ end
 
 local wardrobe=rect(panel,"SkinStudio",0,0,730,420)
 local hero=rect(wardrobe,"Hero",14,60,200,306,ink,26)
-glass.panel(hero,.28)
+glass.panel(hero,.10)
+-- Keep a stable focal point while the thumbnail is loading or the list is empty.
+shop.halo=rect(hero,"Plinth",0,0,136,136,glass.white,80)
+shop.halo.BackgroundTransparency=.47
+shop.rim=stroke(shop.halo,glass.white)
+shop.rim.Transparency=.31
+glass.finish(gradient(shop.halo,glass.white,rgb(222,218,236))).Rotation=72
+glass.finish(shop.rim)
 local heroImg=pic(hero,"HeroArt",4,20,192,160)
 shop.inspect=btn(hero,"Inspect3D",10,8,55,36,"3D",slate)
 shop.splitButton=btn(hero,"SplitBundle",100,121,76,36,"Tách bộ",slate)
@@ -409,7 +808,7 @@ shop.splitButton.TextSize=12
 shop.splitButton.Visible=false
 shop.inspect.Visible=false
 local favorite=btn(hero,"Favorite",152,9,39,36,"",slate)
-glass.icon(favorite,"bookmark",0,0)
+shop.bookmark=glass.icon(favorite,"bookmark",0,0)
 local title=text(hero,"Title",12,164,176,25,"",16)
 title.TextWrapped=true
 local price=text(hero,"Cost",12,190,176,19,"",12,lilac)
@@ -418,47 +817,96 @@ local shuffle=btn(hero,"Shuffle",10,260,180,36,"Ngẫu nhiên",slate)
 shuffle.TextSize=12
 wearButton.TextSize=13
 local caption=text(hero,"Caption",12,10,125,18,"ĐANG CHỌN",11,lilac)
+shop.blank=rect(wardrobe,"EmptyPreview",0,0,220,356,slate,26)
+glass.panel(shop.blank,.09)
+shop.blank.Visible=false
+shop.blankIcon=rect(shop.blank,"EmptySeal",0,0,40,40,glass.white,20)
+glass.icon(shop.blankIcon,"search",0,0)
+shop.blankTitle=text(shop.blank,"EmptyTitle",0,0,192,28,"",16)
+shop.blankTitle.TextXAlignment=Enum.TextXAlignment.Center
+shop.blankAction=btn(shop.blank,"EmptyAction",0,0,166,40,"",accent)
 local right=rect(wardrobe,"Right",226,60,490,306)
 local browse=btn(right,"Browse",0,0,100,38,"Catalog")
 local server=btn(right,"Server",0,0,100,38,"Máy chủ")
 local picks=btn(right,"Picks",0,0,100,38,"Tủ đồ")
 local nav={browse,server,picks}
-shop.track=rect(right,"TabRail",0,0,490,42,rgb(201,201,203),22)
-shop.track.BackgroundTransparency=.5
+shop.track=rect(right,"TabRail",0,0,490,42,rgb(176,174,185),22)
+shop.track.BackgroundTransparency=.54
 shop.track.ZIndex=1
-shop.slider=rect(shop.track,"Selection",4,4,110,34,slate,18)
+shop.under=rect(shop.track,"TabShadow",4,6,110,34,ink,18)
+shop.under.BackgroundTransparency=.90
+shop.slider=rect(shop.track,"Selection",4,4,110,34,glass.white,18)
 glass.surface(shop.slider,.04,true)
+shop.glint=glass.finish(gradient(shop.slider,glass.white,glass.white))
+shop.glint.Rotation=24
+shop.glint.Color=ColorSequence.new({
+	ColorSequenceKeypoint.new(0,rgb(246,245,251)),
+	ColorSequenceKeypoint.new(.48,glass.white),
+	ColorSequenceKeypoint.new(.85,rgb(235,234,244)),
+	ColorSequenceKeypoint.new(1,glass.white)
+})
 function shop.selectTab(index,width)
 	local cell=(width-8)/3
 	local goal=UDim2.fromOffset(4+(index-1)*cell,4)
 	shop.slider.Size=UDim2.fromOffset(cell,34)
+	shop.under.Size=shop.slider.Size
+	local below=UDim2.fromOffset(4+(index-1)*cell,6)
+	if shop.flash then shop.flash:Cancel() shop.flash=nil end
+	shop.glint.Offset=Vector2.new(0,0)
+	if shop.shadowSlide then shop.shadowSlide:Cancel() shop.shadowSlide=nil end
 	if shop.slide then shop.slide:Cancel() shop.slide=nil end
 	if not glass.light and TweenInfo and shop.lastTab and shop.lastTab~=index and shop.railWidth==width then
 		local curve=TweenInfo.new(.18,Enum.EasingStyle.Quart,Enum.EasingDirection.Out)
 		shop.slide=game:GetService("TweenService"):Create(shop.slider,curve,{Position=goal})
+		shop.shadowSlide=game:GetService("TweenService"):Create(shop.under,curve,{Position=below})
+		shop.glint.Offset=Vector2.new(index>shop.lastTab and -.85 or .85,0)
+		shop.flash=game:GetService("TweenService"):Create(shop.glint,TweenInfo.new(.29,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Offset=Vector2.new(0,0)})
+		shop.flash:Play()
+		shop.shadowSlide:Play()
 		shop.slide:Play()
 	else
 		shop.slider.Position=goal
+		shop.under.Position=below
 	end
 	shop.railWidth,shop.lastTab=width,index
 end
+-- Reserve real space for symbols. Whitespace widths vary by font and device.
+shop.navLabel={}
+shop.navIcon={}
 for i,b in ipairs(nav) do
 	b.ZIndex=2
-	b.TextSize=13
-	b.Text="      "..b.Text
-	glass.icon(b,({"tiles","people","hanger"})[i],-30,0)
+	local width=({56,61,50})[i]
+	local label=text(b,"TabName",0,0,width,34,b.Text,13)
+	label.Position=UDim2.new(.5,13-width/2,0,0)
+	label.TextXAlignment=Enum.TextXAlignment.Center
+	shop.navLabel[i]=label
+	shop.navIcon[i]=glass.icon(b,({"tiles","people","hanger"})[i],-width/2-3,0)
+	glass.say(b,"")
 end
 local closet=rect(right,"Closet",0,46,490,262)
 local input=ui("TextBox",closet,{Name="Keyword",Text="",PlaceholderText="Tên, ID, @user",
 	Font=Enum.Font.Gotham,TextSize=14,TextColor3=ink,PlaceholderColor3=muted,
 	BackgroundColor3=slate,ClearTextOnFocus=false,BorderSizePixel=0},22)
 input.TextXAlignment=Enum.TextXAlignment.Left
-ui("UIPadding",input,{PaddingLeft=UDim.new(0,15),PaddingRight=UDim.new(0,12)})
+shop.padding=ui("UIPadding",input,{PaddingLeft=UDim.new(0,15),PaddingRight=UDim.new(0,12)})
+shop.erase=text(closet,"ClearKeyword",0,0,38,38,"",12,ink,tile)
+shop.erase.BackgroundTransparency=1
+shop.erase.ZIndex=3
+shop.eraseDisc=rect(shop.erase,"ClearDisc",8,8,22,22,rgb(222,221,229),11)
+glass.icon(shop.eraseDisc,"close",0,0)
+function shop.syncField()
+	local filled=input.Visible and input.Text~=""
+	shop.erase.Visible=filled
+	if shop.updateEmpty and shop.blank.Visible then shop.updateEmpty() end
+	shop.padding.PaddingRight=UDim.new(0,filled and 40 or 12)
+end
+input:GetPropertyChangedSignal("Text"):Connect(shop.syncField)
 local search=btn(closet,"Search",0,0,44,38,"",slate)
 glass.icon(search,"search",0,0)
-local sortButton=btn(closet,"Sort",0,0,112,36,"Đề xuất  ▾",tile)
-sortButton.TextSize=13
-glass.icon(sortButton,"filter",-37,0)
+local sortButton=btn(closet,"Sort",0,0,112,36,"",tile)
+shop.sortTitle=text(sortButton,"SortName",35,0,77,38,"Bộ lọc",13)
+shop.sortTitle.TextXAlignment=Enum.TextXAlignment.Center
+glass.icon(sortButton,"filter",-40,0)
 local filters={}
 local sortLabels={"Đề xuất","Bán chạy","Mới","Giá thấp","Yêu thích nhất","Giá cao"}
 local savedLabels={"Có sẵn","Đã lưu","Đã thử","Đang mặc"}
@@ -474,15 +922,27 @@ do
 	local x=0
 	glass.scroll(strip,true)
 	shop.quick={}
+	-- Four complete chips on narrow screens, six in landscape.
+	local widths={[1]=68,[2]=77,[36]=98,[37]=93,[8]=52,[18]=80}
+	shop.chipBounds={}
 	for _,i in ipairs({1,2,36,37,8,18,19,20,21,32,3,4,5,6,7,9,10,16}) do
 		local g=shop.groups[i]
-		local width=math.max(60,math.min(126,28+(utf8.len(g[1]) or 6)*7))
-		local b=btn(strip,"Group"..i,x,0,width,32,g[1],slate)
+		local width=widths[i] or math.max(60,math.min(132,28+(utf8.len(g[1]) or 6)*8))
+		local b=btn(strip,"Group"..i,x,0,width,34,g[1],slate)
 		b.TextSize=13
 		shop.quick[i]=b
+		shop.chipBounds[i]={left=x,right=x+width}
 		x=x+width+6
 	end
-	strip.CanvasSize=UDim2.fromOffset(x,0)
+	strip.CanvasSize=UDim2.fromOffset(x-6,0)
+	function shop.revealGroup()
+		local bounds=shop.chipBounds[shop.group]
+		if not bounds or not shop.width then return end
+		local start=strip.CanvasPosition.X/scale.Scale
+		if bounds.left<start or bounds.right>start+shop.width then
+			strip.CanvasPosition=Vector2.new(math.clamp(bounds.left,0,x-6-shop.width)*scale.Scale,0)
+		end
+	end
 end
 local grid=ui("ScrollingFrame",closet,{Name="Results",BorderSizePixel=0,BackgroundTransparency=1,
 	ScrollingDirection=Enum.ScrollingDirection.Y,ScrollBarThickness=4,ScrollBarImageColor3=lilac,
@@ -493,22 +953,27 @@ local empty=text(closet,"Empty",4,46,290,120,"",14,muted)
 empty.TextWrapped=true
 empty.TextXAlignment=Enum.TextXAlignment.Center
 local cards={}
+-- Only one selection badge for the whole recycled grid.
+shop.tick=rect(grid,"SelectedItem",0,0,20,20,accent,10)
+shop.tick.ZIndex=3
+shop.tick.Visible=false
+glass.icon(shop.tick,"check",0,0,glass.white)
 local columns,cardW,rowH,gridH=4,112,112,220
 local draw
 -- Reuse only the visible rows and one row of padding on either side.
 for i=1,24 do
 	local b=btn(grid,"Item"..i,0,0,112,104,"",ink)
-	b.BackgroundColor3=slate
-	gradient(b,slate,rgb(220,220,223)).Rotation=85
+	glass.paint(b,"BackgroundColor3",glass.white)
+	glass.finish(gradient(b,glass.white,rgb(244,242,249))).Rotation=76
 	local art=pic(b,"Preview",0,0,78,70)
 	local label=text(b,"NameLabel",6,66,100,20,"",12)
 	local cost=text(b,"Price",6,85,100,16,"",11,mint)
-	local star=rect(b,"Mark",10,10,7,7,ink,4)
-	label.TextXAlignment=Enum.TextXAlignment.Center
-	cost.TextXAlignment=Enum.TextXAlignment.Center
+	local star=rect(b,"Mark",10,10,8,8,rgb(152,69,97),4)
+	star.ZIndex=2
+	label.Font=Enum.Font.GothamMedium
 	cost.Font=Enum.Font.Gotham
-	local edge=stroke(b,rgb(86,86,89))
-	edge.Thickness=1.35
+	local edge=stroke(b,accent)
+	edge.Thickness=1.7
 	b.Visible=false
 	cards[i]={button=b,pic=art,title=label,cost=cost,star=star,edge=edge}
 end
@@ -516,9 +981,9 @@ local menu=rect(panel,"Sorting",0,0,730,454,bg,30)
 menu.Visible=false
 menu.ZIndex=7
 menu.Active=true
-glass.panel(menu,.09)
+glass.panel(menu,0)
 do
-	local heading=text(menu,"SheetTitle",22,13,220,38,"Bộ lọc và danh mục",18)
+	local heading=text(menu,"SheetTitle",20,13,204,38,"Bộ lọc và danh mục",17)
 	local done=btn(menu,"Done",0,0,40,40,"")
 	glass.icon(done,"close",0,0)
 	done.Activated:Connect(function() menu.Visible=false end)
@@ -538,9 +1003,9 @@ do
 	shop.off=btn(scroll,"OffSale",0,0,100,38,"Đồ ngừng bán")
 	shop.localOnly=btn(scroll,"LocalIndex",0,0,100,38,"Có sẵn")
 	shop.related=btn(scroll,"Similar",0,0,100,38,"Tương tự")
-	shop.reset=btn(scroll,"ClearFilters",0,0,100,38,"Xóa bộ lọc")
+	shop.reset=btn(menu,"ClearFilters",0,0,100,38,"Đặt lại",slate)
 	sections[1].buttons=filters
-	sections[2].buttons={shop.off,shop.localOnly,shop.related,shop.reset}
+	sections[2].buttons={shop.off,shop.localOnly,shop.related}
 	for _,row in ipairs(sections) do
 		row.label=text(scroll,"SectionLabel",0,0,290,23,row[1],11,lilac)
 		row.buttons=row.buttons or {}
@@ -553,15 +1018,19 @@ do
 	function shop.fitSheet(w,h)
 		place(menu,0,0,w,h)
 		place(done,w-56,12,40,40)
-		place(scroll,14,55,w-28,h-68)
-		local n=w>500 and 4 or 2
-		local cell=(w-38-8*(n-1))/n
+		place(shop.reset,w-160,12,96,40)
+		place(scroll,14,62,w-28,h-76)
+		local wide=w>500
 		local y=0
 		for _,row in ipairs(sections) do
+			local n=wide and (#row.buttons<=6 and 3 or 4) or 2
+			local cell=(w-38-8*(n-1))/n
 			place(row.label,4,y,w-42,24)
 			y=y+29
 			for i,b in ipairs(row.buttons) do
-				place(b,2+((i-1)%n)*(cell+8),y+math.floor((i-1)/n)*46,cell,39)
+				local last=i==#row.buttons and i%n~=0
+				local span=last and (n-i%n+1) or 1
+				place(b,2+((i-1)%n)*(cell+8),y+math.floor((i-1)/n)*46,span*(cell+8)-8,39)
 				b.TextSize=13
 			end
 			y=y+math.ceil(#row.buttons/n)*46+9
@@ -571,7 +1040,8 @@ do
 end
 local extras=rect(panel,"Utilities",14,60,702,304,slate,26)
 glass.panel(extras,.14)
-local back=btn(extras,"Back",14,14,104,38,"     Trở lại")
+local back=btn(extras,"Back",14,14,104,38,"")
+text(back,"BackLabel",37,0,65,38,"Trở lại",13)
 glass.icon(back,"back",-30,0)
 local section=text(extras,"Section",145,12,180,38,"",17,ink)
 local sys=rect(extras,"System",0,60,396,232)
@@ -594,7 +1064,12 @@ glass.control.Activated:Connect(function()
 	glass.mode=glass.mode%3+1
 	glass.apply(glass.mode==2 or (glass.mode==1 and glass.light))
 end)
-glass.surface(input,.3,false)
+glass.surface(input,.14,false)
+shop.focusEdge=input:FindFirstChildOfClass("UIStroke")
+input.Focused:Connect(function()
+	glass.paint(shop.focusEdge,"Color",accent)
+	shop.focusEdge.Transparency=.27
+end)
 local static=btn(sys,"Static",0,0,190,42,"Dáng tĩnh")
 local photo=btn(sys,"Photo",0,0,200,42,"Ẩn menu để chụp ảnh",accent)
 local timer=btn(sys,"Timer",0,0,190,42,"Ẩn trong 10s")
@@ -604,7 +1079,7 @@ log.TextYAlignment=Enum.TextYAlignment.Top
 log.Font=Enum.Font.Gotham
 local resetDock=btn(sys,"ResetDock",0,164,190,42,"Đặt lại nút")
 local close=btn(sys,"Exit",0,164,190,42,"Đóng Bhub",rgb(255,239,239))
-close.TextColor3=red
+glass.paint(close,"TextColor3",red)
 resetDock.Activated:Connect(function() dock(14,84) end)
 local footer=rect(panel,"Footer",14,321,600,34)
 local dot=rect(footer,"Dot",0,17,7,7,mint,4)
@@ -612,11 +1087,73 @@ local message=text(footer,"Status",15,0,480,34,"",13,muted)
 message.Font=Enum.Font.Gotham
 message.TextWrapped=true
 local saveSet=btn(footer,"SaveSet",0,0,84,36,"Lưu bộ",tile)
-local undo=btn(footer,"Undo",0,0,89,36,"Về gốc")
+local undo=btn(footer,"Undo",0,0,89,36,"")
+glass.icon(undo,"reset",-26,0)
+text(undo,"UndoLabel",32,0,54,40,"Về gốc",13)
 local updateLine,layoutWidth,playerSearch=nil,490,false
+do
+	local prefs=rect(extras,"Preferences",0,0,318,240)
+	local entry=btn(sys,"Appearance",0,0,300,42,"Giao diện & thông tin  ·  v16",slate)
+	text(prefs,"ThemeHeading",0,0,300,18,"GIAO DIỆN",11,muted)
+	text(prefs,"LanguageHeading",0,72,300,18,"NGÔN NGỮ",11,muted)
+	local light=btn(prefs,"ThemeLight",0,0,120,40,"Sáng")
+	local dark=btn(prefs,"ThemeDark",0,0,120,40,"Tối")
+	local vi=btn(prefs,"LangVI",0,0,120,40,"Tiếng Việt")
+	local en=btn(prefs,"LangEN",0,0,120,40,"English")
+	local version=text(prefs,"Version",0,146,300,26,"Mới trong Bhub v16",16)
+	local notes=text(prefs,"ReleaseNotes",0,176,300,62,"Kính sáng và tối, menu song ngữ. Dấu chọn trên thẻ, tìm kiếm và bộ lọc mới.",13,muted)
+	notes.TextWrapped=true
+	notes.TextYAlignment=Enum.TextYAlignment.Top
+	notes.Font=Enum.Font.Gotham
+	prefs.Visible=false
+	shop.preferences=prefs
+	local themeCheck=glass.icon(light,"check",0,0,glass.white)
+	local langCheck=glass.icon(vi,"check",0,0,glass.white)
+	local function mark(check,button)
+		check.Parent=button
+		check.Position=UDim2.new(1,-30,.5,-10)
+	end
+	function shop.fitPreferences(w)
+		local half=(w-8)/2
+		place(entry,0,0,w,40)
+		place(prefs,18,72,w,240)
+		place(light,0,23,half,40)
+		place(dark,half+8,23,half,40)
+		place(vi,0,95,half,40)
+		place(en,half+8,95,half,40)
+		place(version,0,146,w,26)
+		place(notes,0,176,w,62)
+	end
+	local function marks()
+		highlight(light,not glass.dark)
+		highlight(dark,glass.dark)
+		highlight(vi,not glass.english)
+		highlight(en,glass.english)
+		mark(themeCheck,glass.dark and dark or light)
+		mark(langCheck,glass.english and en or vi)
+	end
+	local function choose(english)
+		glass.english=english
+		for o,raw in pairs(glass.strings) do o.Text=glass.translate(raw) end
+		input.PlaceholderText=glass.translate(playerSearch and "Tên hoặc @username" or "Tên, ID, @user")
+		marks()
+	end
+	light.Activated:Connect(function() glass.setTheme(false) marks() end)
+	dark.Activated:Connect(function() glass.setTheme(true) marks() end)
+	vi.Activated:Connect(function() choose(false) end)
+	en.Activated:Connect(function() choose(true) end)
+	entry.Activated:Connect(function()
+		sys.Visible=false
+		prefs.Visible=true
+		glass.say(section,"Giao diện & thông tin")
+	end)
+	marks()
+end
 function shop.placeSearch(width,users)
 	local field=width-(users and 52 or 180)
 	place(input,0,0,field,38)
+	place(shop.erase,field-38,0,38,38)
+	shop.syncField()
 	place(search,field+8,0,44,38)
 	place(sortButton,width-120,0,120,38)
 end
@@ -624,10 +1161,12 @@ function shop.heroLayout()
 	local both=shop.inspect.Visible and shop.splitButton.Visible
 	local actions=shop.inspect.Visible or shop.splitButton.Visible
 	if shop.tall then
+		place(shop.halo,18,actions and 13 or 34,108,108)
 		place(heroImg,10,10,124,actions and 114 or 156)
 		place(shop.inspect,10,128,both and 44 or 126,38)
 		place(shop.splitButton,both and 58 or 10,128,both and 78 or 126,38)
 	else
+		place(shop.halo,44,actions and 50 or 70,132,132)
 		place(heroImg,12,46,196,actions and 140 or 180)
 		place(shop.inspect,14,192,both and 68 or 192,36)
 		place(shop.splitButton,both and 88 or 14,192,both and 118 or 192,36)
@@ -638,18 +1177,25 @@ local function fit()
 	dock(buttonX,buttonY)
 	local size=gui.AbsoluteSize
 	local tall=size.Y>size.X
+	local anchor=math.floor(grid.CanvasPosition.Y/scale.Scale/rowH+.001)*columns
+	shop.resizing=true
 	local w,h=tall and 386 or 766,tall and 696 or 484
 	local rw=tall and 354 or 498
 	panel.Size=UDim2.fromOffset(w,h)
 	wardrobe.Size=panel.Size
 	scale.Scale=math.min(1.25,math.max(.25,math.min((size.X-12)/w,(size.Y-12)/h)))
 	glass.w,glass.h=w*scale.Scale,h*scale.Scale
+	for i,shadow in ipairs(glass.shadows) do
+		local expand=({2,8,17})[i]
+		shadow.Size=UDim2.fromOffset((w+expand)*scale.Scale,(h+expand)*scale.Scale)
+		shadow:FindFirstChildOfClass("UICorner").CornerRadius=UDim.new(0,(30+expand*.5)*scale.Scale)
+	end
 	glass.moveMenu(0,0)
 	place(glass.handle,0,0,w-244,60)
 	place(hide,w-56,12,40,40)
 	place(settings,w-134,12,70,40)
 	place(graphics,w-240,12,98,40)
-	place(badge,w-322,12,74,40)
+	place(badge,w-322,16,74,32)
 	badge.Visible=not tall
 	shop.tall=tall
 	if tall then
@@ -671,6 +1217,12 @@ local function fit()
 		place(shuffle,120,302,88,42)
 		title.TextSize=17
 	end
+	shop.blank.Position=hero.Position
+	shop.blank.Size=hero.Size
+	local cx,cy=tall and 177 or 110,tall and 88 or 178
+	place(shop.blankIcon,cx-20,cy-67,40,40)
+	place(shop.blankTitle,cx-106,cy-21,212,32)
+	place(shop.blankAction,cx-85,cy+23,170,41)
 	shop.heroLayout()
 	place(right,tall and 16 or 252,tall and 254 or 64,rw,tall and 380 or 356)
 	layoutWidth=rw
@@ -689,16 +1241,18 @@ local function fit()
 	shop.placeSearch(rw,playerSearch)
 	shop.fitSheet(w,h)
 	columns=tall and 3 or 4
+	rowH=tall and 124 or 112
 	cardW=(rw-12-(columns-1)*8)/columns
 	shop.gridHeight=tall and 284 or 260
 	shop.width=rw
+	shop.revealGroup()
 	gridH=shop.gridHeight-(strip.Visible and 42 or 0)
 	place(grid,0,strip.Visible and 88 or 46,rw,gridH)
-	place(empty,10,94,rw-20,112)
+	place(empty,16,94,rw-32,106)
 	for _,c in ipairs(cards) do
-		place(c.pic,(cardW-80)/2,3,80,62)
-		place(c.title,8,65,cardW-16,18)
-		place(c.cost,8,83,cardW-16,16)
+		place(c.pic,(cardW-82)/2,3,82,rowH-49)
+		place(c.title,10,rowH-47,cardW-20,18)
+		place(c.cost,10,rowH-29,cardW-20,16)
 	end
 	local ew=tall and 354 or 552
 	place(extras,(w-ew)/2,(h-328)/2,ew,328)
@@ -715,10 +1269,12 @@ local function fit()
 	place(glass.control,0,162,content,42)
 	place(hint,0,208,content,32)
 	hint.TextSize=12
-	place(static,0,0,half,42)
-	place(timer,half+10,0,half,42)
-	place(photo,0,52,content,42)
-	place(log,4,108,content-8,76)
+	shop.fitPreferences(content)
+	place(static,0,48,half,40)
+	place(timer,half+10,48,half,40)
+	place(photo,0,96,content,40)
+	place(log,4,143,content-8,46)
+	log.TextSize=12
 	place(resetDock,0,196,half,42)
 	place(close,half+10,196,half,42)
 	place(footer,16,h-52,w-32,40)
@@ -728,20 +1284,24 @@ local function fit()
 	if shop.fitStudio then shop.fitStudio(w,h) end
 	shop.panelWidth=w
 	if updateLine then updateLine() end
-	if draw then draw() end
+	if draw then
+		grid.CanvasPosition=Vector2.new(0,math.max(0,math.floor(anchor/columns)*rowH*scale.Scale))
+		draw()
+	end
+	shop.resizing=false
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 fit()
 local closing,finished=false,false
 local detail="Chỉ hiển thị trên máy bạn. Giá có sẵn là giá tham khảo. Không phát sinh giao dịch."
 local function status(s,err)
-	message.Text=s
-	dot.BackgroundColor3=err and red or mint
-	message.TextColor3=err and red or muted
+	glass.say(message,s)
+	glass.paint(dot,"BackgroundColor3",err and red or mint)
+	glass.paint(message,"TextColor3",err and red or muted)
 end
 local function issue(step,err)
 	detail="["..step.."] "..tostring(err)
-	log.Text=detail
+	glass.say(log,detail)
 	warn("Bhub "..detail)
 	if detail:find("Mẫu R15 không có",1,true) then
 		status("Không dựng được mẫu R15 · Thử lại",true)
@@ -749,7 +1309,7 @@ local function issue(step,err)
 		status("Roblox chưa trả về bộ này · Thử lại",true)
 	else status(step.." · Xem lỗi ở Khác",true) end
 end
-log.Text=detail
+glass.say(log,detail)
 local featured={
 	{id=192,outfit=131929437,title="Korblox Deathspeaker",price=17000},
 	{id=345,outfit=320978073,title="Wanted Desperado",price=800},
@@ -808,9 +1368,10 @@ draw=function()
 	if drawing or not closet.Visible then return end
 	drawing=true
 	local rows=math.ceil(#visible/columns)
-	local first=math.max(0,math.floor(scrollY()/rowH)-1)
+	local first=math.max(0,math.floor(scrollY()/rowH+.001)-1)
 	lastRow=first
 	local pos=first*columns
+	shop.tick.Visible=false
 	local budget=columns*(math.ceil(gridH/rowH)+3)
 	for i,c in ipairs(cards) do
 		local idx=i+pos
@@ -820,21 +1381,29 @@ draw=function()
 		c.entry=e
 		if e then
 			place(c.button,2+((idx-1)%columns)*(cardW+8),2+math.floor((idx-1)/columns)*rowH,cardW,rowH-8)
-			c.edge.Enabled=selected.id==e.id
-			c.button.BackgroundTransparency=selected.id==e.id and .06 or .36
+			local picked=selected.id==e.id
+			c.edge.Enabled=picked
+			c.button.BackgroundTransparency=picked and .01 or .23
+			if picked then
+				shop.tick.Position=UDim2.fromOffset(2+((idx-1)%columns)*(cardW+8)+cardW-26,8+math.floor((idx-1)/columns)*rowH)
+				shop.tick.Visible=true
+			end
 			if c.id~=e.id then
 				c.id=e.id
 				c.pic.Image=thumbnail(e)
 			end
-			c.title.Text=e.title
-			c.title.TextColor3=ink
-			c.cost.Text=shop.active(e,preview) and "Đang mặc" or shop.label(e)
+			c.title.Text=shop.name(e)
+			glass.paint(c.title,"TextColor3",ink)
+			local worn=shop.active(e,preview)
+			glass.say(c.cost,worn and "Đang mặc" or shop.label(e))
+			glass.paint(c.cost,"TextColor3",worn and mint or muted)
+			c.cost.Font=worn and Enum.Font.GothamBold or Enum.Font.Gotham
 			c.star.Visible=pinned[e.id]~=nil
 		end
 	end
 	local load=canLoad() or (busy and tab=="catalog" and not shop.split)
 	more.Visible=load and (#visible>0 or not busy) or false
-	more.Text=busy and "Đang tải…" or (failed and "Thử lại" or "Xem thêm")
+	glass.say(more,busy and "Đang tải…" or (failed and "Thử lại" or "Xem thêm"))
 	place(more,2,rows==0 and 140 or rows*rowH+3,columns*(cardW+8)-8,38)
 	local height=rows*rowH+(more.Visible and 48 or 0)
 	if shop.canvasHeight~=height then
@@ -844,36 +1413,50 @@ draw=function()
 	empty.Visible=#visible==0
 	drawing=false
 end
-local function refresh()
-	glass.source.Text=tab=="catalog" and (shop.localResults and "DỰ PHÒNG" or "ROBLOX")
-		or (tab=="server" and "MÁY CHỦ" or "BHUB  12")
+function shop.updateEmpty()
+	glass.say(shop.blankAction,tab=="catalog" and "Xóa bộ lọc" or (tab=="server" and input.Text~="" and "Xem tất cả" or "Mở Catalog"))
+end
+function shop.name(e)
+	if e.saved or e.component then return glass.translate(e.title) end
+	return e.title
+end
+local function refresh(starting)
+	glass.say(glass.source,tab=="catalog" and (shop.localResults and "DỰ PHÒNG" or "ROBLOX") or (tab=="server" and "MÁY CHỦ" or "BHUB  16"))
 	shop.splitButton.Visible=tab=="catalog" and (shop.split~=nil or type(selected.id)=="number" or selected.bundleId~=nil or selected.assetId~=nil)
-	shop.splitButton.Text=shop.split and "Trở lại" or (selected.assetId and "Tương tự" or "Tách bộ")
-	local noMatch=(tab=="server" or tab=="catalog") and #visible==0
+	glass.say(shop.splitButton,shop.split and "Trở lại" or (selected.assetId and "Tương tự" or "Tách bộ"))
+	local noMatch=#visible==0
 	hero.Visible=not noMatch
-	title.Text=selected.title
+	shop.blank.Visible=noMatch
+	if noMatch then
+		local waiting=tab=="catalog" and (busy or starting)
+		glass.say(shop.blankTitle,waiting and "Catalog" or (tab=="picks" and "Tủ đồ" or (tab=="server" and "Máy chủ" or "Chưa có kết quả")))
+		shop.blankAction.Visible=not waiting
+		shop.updateEmpty()
+	end
+	title.Text=shop.name(selected)
 	local thumb=thumbnail(selected)
 	thumb=thumb:gsub("&w=150&h=150","&w=420&h=420")
 	heroImg.Image=thumb
-	price.Text=shop.label(selected)
-	favorite.BackgroundColor3=pinned[selected.id] and rgb(206,205,203) or slate
-	favorite.BackgroundTransparency=pinned[selected.id] and 0 or .19
+	glass.say(price,shop.label(selected))
+	local saved=pinned[selected.id]~=nil
+	glass.paint(favorite,"BackgroundColor3",saved and accent or glass.white)
+	favorite.BackgroundTransparency=saved and 0 or .10
+	glass.tint(shop.bookmark,saved and glass.white or ink)
 	local on=shop.active(selected,preview)
 	shop.inspect.Visible=preview~=nil and not loading
 	shop.heroLayout()
 	saveSet.Visible=preview~=nil and not loading and wardrobe.Visible
 	message.Size=UDim2.fromOffset(shop.panelWidth-(saveSet.Visible and 234 or 146),40)
-	caption.Text=on and "Đang mặc" or (selected.kind and shop.types[selected.kind][2] or
-		((selected.userId or selected.account) and "Người chơi" or "Bộ trang phục"))
-	wearButton.Text=loading and "Đang tải…" or (on and "Tháo" or (selected.userId and "Sao chép" or (selected.kind=="EmoteAnimation" and "Phát thử" or "Mặc ngay")))
-	wearButton.TextColor3=(loading or on) and ink or slate
-	wearButton.BackgroundColor3=loading and tile or (on and slate or accent)
+	glass.say(caption,on and "Đang mặc" or (selected.kind and shop.types[selected.kind][2] or ((selected.userId or selected.account) and "Người chơi" or "Bộ trang phục")))
+	glass.say(wearButton,loading and "Đang tải…" or (on and "Tháo" or (selected.userId and "Sao chép" or (selected.kind=="EmoteAnimation" and "Phát thử" or "Mặc ngay"))))
+	glass.paint(wearButton,"TextColor3",(loading or on) and ink or slate)
+	glass.paint(wearButton,"BackgroundColor3",loading and tile or (on and slate or accent))
 	draw()
 end
-local function render(entries,reset)
+local function render(entries,reset,starting)
 	visible=entries
 	if reset then grid.CanvasPosition=Vector2.new(0,0) end
-	refresh()
+	refresh(starting)
 end
 local function selectEntry(e)
 	if not e or closing then return end
@@ -1466,7 +2049,7 @@ local function roster(reset,leaving)
 		end
 	end
 	table.sort(list,function(a,b) return a.username:lower()<b.username:lower() end)
-	empty.Text=word=="" and "Chưa có người chơi khác trong máy chủ." or "Không tìm thấy người chơi."
+	glass.say(empty,word=="" and "Chưa có người chơi khác trong máy chủ." or "Không tìm thấy người chơi.")
 	local keep=false
 	for _,entry in ipairs(list) do
 		if selected.id==entry.id then selected=entry keep=true break end
@@ -1535,7 +2118,7 @@ end
 -- by dragging. The scene camera, the player's rig and its tracks are read-only.
 do
 	local room=rect(panel,"Studio3D",0,0,730,454,bg,30)
-	glass.panel(room,.04)
+	glass.panel(room,0)
 	room.Active=true
 	room.Visible=false
 	room.ZIndex=10
@@ -1603,7 +2186,7 @@ do
 		if not p or not p.choices then return end
 		p.index=(p.index-1+step)%#p.choices+1
 		local choice=p.choices[p.index]
-		pose.Text=choice[2]
+		glass.say(pose,choice[2])
 		p.key=choice[1]
 		p.displayed=nil
 		if p.errors[p.key] then
@@ -1611,7 +2194,7 @@ do
 			if p.tracks[p.key] then p.tracks[p.key]:Destroy() p.tracks[p.key]=nil end
 			p.current=nil
 		end
-		label.Text=p.key=="Still" and "Kéo để xoay · Chạm tên dáng để đổi" or "Kéo để xoay · Đang tải chuyển động"
+		glass.say(label,p.key=="Still" and "Kéo để xoay · Chạm tên dáng để đổi" or "Kéo để xoay · Đang tải chuyển động")
 	end
 	prev.Activated:Connect(function() cycle(-1) end)
 	nextPose.Activated:Connect(function() cycle(1) end)
@@ -1619,7 +2202,7 @@ do
 	zoom.Activated:Connect(function()
 		if not active then return end
 		active.close=not active.close
-		zoom.Text=active.close and "Toàn thân" or "Cận mặt"
+		glass.say(zoom,active.close and "Toàn thân" or "Cận mặt")
 		camera()
 	end)
 	backToShop.Activated:Connect(shop.closeRoom)
@@ -1673,7 +2256,7 @@ do
 		p.index=1
 		cycle(0)
 		camera()
-		p.notice=function(msg) if p==active then label.Text=msg end end
+		p.notice=function(msg) if p==active then glass.say(label,msg) end end
 		local function listen(event,fn) table.insert(p.connections,event:Connect(fn)) end
 		listen(inputService.InputChanged,function(ev)
 			if not finger then return end
@@ -1693,7 +2276,7 @@ do
 			if not shop.inStudio(p) then shop.closeRoom() return end
 			local playing=shop.playMotion(p,p.key~="Still" and p.key or nil,dt)
 			if playing and p.displayed~=p.key then
-				label.Text="Kéo để xoay · Chạm tên dáng để đổi"
+				glass.say(label,"Kéo để xoay · Chạm tên dáng để đổi")
 			end
 			p.displayed=playing and p.key or nil
 		end)
@@ -1705,10 +2288,10 @@ do
 		shop.inspecting=true
 		menu.Visible=false
 		room.Visible=true
-		zoom.Text="Cận mặt"
-		label.Text="Đang dựng mẫu 3D…"
-		pose.Text="Đang tải"
-		heading.Text="Phòng thử 3D"
+		glass.say(zoom,"Cận mặt")
+		glass.say(label,"Đang dựng mẫu 3D…")
+		glass.say(pose,"Đang tải")
+		glass.say(heading,"Phòng thử 3D")
 		local desc=preview.base:Clone()
 		local ok,err=pcall(function() build(p,assemble(desc,p.items)) end)
 		desc:Destroy()
@@ -2283,7 +2866,7 @@ local function wear(entry)
 	if tab=="picks" and shelf==4 then shop.collection() else refresh() end
 	detail=p.rig.." · "..entry.title.."\n"..(p.native and "Hiển thị trực tiếp trên nhân vật gốc."
 		or (p.partial and "Một số khớp dùng dáng gốc." or p.dynamic and "Đã đồng bộ dáng." or "Thiếu khớp chuẩn. Hiển thị dáng tĩnh."))
-	log.Text=detail
+	glass.say(log,detail)
 	local action=entry.userId and "Đã sao chép" or (shop.active(entry,p) and "Đã mặc" or "Đã tháo")
 	if p.current and p.errors[p.current] then status("Chưa phát được động tác · Giữ dáng gốc",true) return end
 	if p.emote then action="Thử emote khi đứng yên" end
@@ -2306,29 +2889,29 @@ end)
 static.Activated:Connect(function()
 	forceStatic=not forceStatic
 	highlight(static,forceStatic)
-	static.Text=forceStatic and "Dáng tĩnh" or "Dáng tự động"
+	glass.say(static,forceStatic and "Dáng tĩnh" or "Dáng tự động")
 	status(forceStatic and "Giữ dáng đứng để chụp ảnh." or "Tự chọn dáng theo nhân vật.")
 end)
-static.Text="Dáng tự động"
+glass.say(static,"Dáng tự động")
 function shop.collection()
 	local list=featured
-	empty.Text="Chưa có mẫu nào."
+	glass.say(empty,"Chưa có mẫu nào.")
 	if shelf==2 then
 		list={}
 		for _,e in pairs(pinned) do list[#list+1]=e end
 		table.sort(list,function(a,b) return a.title<b.title end)
-		empty.Text="Dùng dấu trang trên ảnh để lưu bộ bạn thích trong phiên này."
+		glass.say(empty,"Dùng dấu trang trên ảnh để lưu bộ bạn thích trong phiên này.")
 	elseif shelf==4 then
 		list={}
 		if preview then
 			if preview.source then list[#list+1]=preview.source end
 			for _,item in ipairs(preview.items) do list[#list+1]=item end
 		end
-		empty.Text="Chọn một món trong Catalog để bắt đầu phối đồ."
+		glass.say(empty,"Chọn một món trong Catalog để bắt đầu phối đồ.")
 		if #list>0 then selected=list[#list] end
 	elseif shelf==3 then
 		list=history
-		empty.Text="Những bộ đã mặc thử sẽ xuất hiện tại đây."
+		glass.say(empty,"Những bộ đã mặc thử sẽ xuất hiện tại đây.")
 	end
 	if #list>0 and not table.find(list,selected) then selected=list[1] end
 	render(list,true)
@@ -2402,11 +2985,13 @@ local function markFilters()
 	for i,b in pairs(shop.quick) do highlight(b,shop.group==i) end
 	highlight(shop.off,shop.includeOff)
 	highlight(shop.localOnly,shop.offlineMode)
-	shop.off.Text="Đồ ngừng bán"
-	shop.localOnly.Text="Kho dự phòng"
+	glass.say(shop.off,"Đồ ngừng bán")
+	glass.say(shop.localOnly,"Kho dự phòng")
 	local current=shop.groups[shop.group][1]
-	sortButton.Text="     "..(shop.offlineMode and "Có sẵn" or (shop.group==1 and "Bộ lọc" or current))
-	sortButton.TextSize=(utf8.len(current) or 0)>9 and 11 or 13
+	local sortName=shop.offlineMode and "Có sẵn" or (shop.group==1 and "Bộ lọc" or current)
+	if (utf8.len(glass.translate(sortName)) or 0)>11 then sortName="Đã lọc" end
+	glass.say(shop.sortTitle,sortName)
+	shop.sortTitle.TextSize=(utf8.len(glass.translate(sortName)) or 0)>8 and 11 or 13
 	for i,b in ipairs(filters) do highlight(b,i==category) end
 	for i,b in ipairs(shelves) do
 		b.Visible=tab=="picks"
@@ -3682,8 +4267,8 @@ local function beginFeed()
 	request=request+1
 	busy,failed,pages=false,false,nil
 	results,seen={},{}
-	empty.Text="Đang tải avatar…"
-	render(results,true)
+	glass.say(empty,"Đang tải…")
+	render(results,true,true)
 end
 fetch=function(advance)
 	if closing or busy then return end
@@ -3695,7 +4280,7 @@ fetch=function(advance)
 	busy=true
 	failed=false
 	draw()
-	if #results==0 then empty.Text="Đang tải avatar…" end
+	if #results==0 then glass.say(empty,"Đang tải…") end
 	local ok,err=pcall(function()
 		if not advance then
 			local direct=shop.lookup(word)
@@ -3744,7 +4329,7 @@ fetch=function(advance)
 	shop.localResults=localResults
 	if tab~="catalog" or shop.split then return end
 	if #results>0 and ((not advance and scrollY()<5) or not hero.Visible) then selected=results[1] end
-	empty.Text=ok and "Chưa thấy món phù hợp. Thử từ khóa khác hoặc đổi danh mục." or "Mạng chậm. Bấm Tìm để thử lại hoặc mở Tủ đồ."
+	glass.say(empty,ok and "Thử từ khóa khác hoặc đổi danh mục." or "Chạm kính lúp để thử lại.")
 	render(results,false)
 	if not ok then
 		issue("Catalog",err)
@@ -3765,11 +4350,7 @@ local function reload(infer)
 	if infer and not auto and shop.inferred then shop.group=1 end
 	if infer then shop.inferred=auto~=nil end
 	shop.keyword=term
-	if shop.quick[shop.group] then
-		local pos=shop.quick[shop.group].Position
-		local x=pos.X and pos.X.Offset or 0
-		strip.CanvasPosition=Vector2.new(math.max(0,(x-30)*scale.Scale),0)
-	end
+	shop.revealGroup()
 	markFilters()
 	beginFeed()
 	fetch(false)
@@ -3799,12 +4380,13 @@ glass.tap(shop.localOnly,function()
 	menu.Visible=false
 	reload(false)
 end)
-glass.tap(shop.reset,function()
+local function clearFilters()
 	shop.includeOff,shop.offlineMode=true,false
 	input.Text=""
 	category=1
 	shop.selectGroup(1)
-end)
+end
+shop.reset.Activated:Connect(clearFilters)
 local catalogScroll=0
 local previousTab="catalog"
 local serverQuery=""
@@ -3812,13 +4394,14 @@ local function studioTab(key)
 	return key=="catalog" or key=="server" or key=="picks"
 end
 updateLine=function()
+	if not wardrobe.Visible then return end
 	local index=tab=="server" and 2 or (tab=="picks" and 3 or 1)
 	shop.selectTab(index,layoutWidth)
 	for i,b in ipairs(nav) do
-		b.TextColor3=i==index and ink or muted
-		b.BackgroundColor3=slate
-		b.BackgroundTransparency=1
-		b.Font=i==index and Enum.Font.GothamBold or Enum.Font.Gotham
+		local label=shop.navLabel[i]
+		glass.paint(label,"TextColor3",i==index and ink or muted)
+		label.Font=i==index and Enum.Font.GothamBold or Enum.Font.GothamMedium
+		glass.tint(shop.navIcon[i],i==index and ink or muted)
 	end
 end
 show=function(nextTab)
@@ -3834,9 +4417,10 @@ show=function(nextTab)
 	wardrobe.Visible=studioTab(tab)
 	closet.Visible=wardrobe.Visible
 	extras.Visible=not wardrobe.Visible
+	shop.preferences.Visible=false
 	sys.Visible=tab=="system"
 	gfx.Visible=tab=="graphics"
-	section.Text=sys.Visible and "Chụp ảnh & cài đặt" or "Giảm lag"
+	glass.say(section,sys.Visible and "Chụp ảnh & cài đặt" or "Giảm lag")
 	highlight(settings,sys.Visible)
 	highlight(graphics,gfx.Visible)
 	markFilters()
@@ -3845,7 +4429,7 @@ show=function(nextTab)
 	shop.heroLayout()
 	saveSet.Visible=preview~=nil and not loading and wardrobe.Visible
 	message.Size=UDim2.fromOffset(shop.panelWidth-(saveSet.Visible and 234 or 146),40)
-	if not wardrobe.Visible then glass.source.Text="BHUB  12" return end
+	if not wardrobe.Visible then glass.say(glass.source,"BHUB  16") return end
 	hero.Visible=true
 	local isServer=tab=="server"
 	playerSearch=isServer
@@ -3853,15 +4437,16 @@ show=function(nextTab)
 	search.Visible=input.Visible
 	sortButton.Visible=tab=="catalog"
 	shop.placeSearch(layoutWidth,isServer)
-	input.PlaceholderText=isServer and "Tên hoặc @username" or "Tên, ID, @user"
+	input.PlaceholderText=glass.translate(isServer and "Tên hoặc @username" or "Tên, ID, @user")
 	input.Text=isServer and serverQuery or query
+	shop.syncField()
 	if tab=="catalog" then
-		empty.Text=busy and "Đang tải…" or "Không có kết quả. Thử từ khóa khác."
+		glass.say(empty,busy and "Đang tải…" or "Không có kết quả. Thử từ khóa khác.")
 		selected=shop.catalogSelection or results[1] or featured[1]
 		render(results,false)
 		grid.CanvasPosition=Vector2.new(0,catalogScroll)
 		draw()
-		status("Chọn Bộ skin để đổi cả bộ.")
+		status("Chọn Bộ skin để thử cả bộ.")
 	elseif tab=="picks" then
 		shop.collection()
 		status("Bộ đã lưu và đã mặc được giữ trong phiên này.")
@@ -3869,7 +4454,13 @@ show=function(nextTab)
 		roster(true)
 	end
 end
-back.Activated:Connect(function() show(previousTab) end)
+back.Activated:Connect(function()
+	if shop.preferences.Visible then
+		shop.preferences.Visible=false
+		sys.Visible=true
+		glass.say(section,"Chụp ảnh & cài đặt")
+	else show(previousTab) end
+end)
 server.Activated:Connect(function() show("server") end)
 local function doSearch()
 	menu.Visible=false
@@ -3879,6 +4470,17 @@ local function doSearch()
 	markFilters()
 	reload(true)
 end
+function shop.clearWord()
+	input.Text=""
+	shop.syncField()
+	if tab=="server" then roster(true) elseif tab=="catalog" then reload(true) end
+end
+shop.erase.Activated:Connect(shop.clearWord)
+shop.blankAction.Activated:Connect(function()
+	if tab=="catalog" then clearFilters()
+	elseif tab=="server" and input.Text~="" then shop.clearWord()
+	else show("catalog") end
+end)
 sortButton.Activated:Connect(function() menu.Visible=not menu.Visible end)
 for i,button in ipairs(filters) do
 	local n=i
@@ -3910,11 +4512,11 @@ favorite.Activated:Connect(function()
 end)
 local lastY=0
 grid:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-	if drawing or closing or not closet.Visible then return end
+	if drawing or closing or shop.resizing or not closet.Visible then return end
 	local y=scrollY()
 	local down=y>lastY
 	lastY=y
-	if lastRow~=math.max(0,math.floor(y/rowH)-1) then draw() end
+	if lastRow~=math.max(0,math.floor(y/rowH+.001)-1) then draw() end
 	if down and y>10 and tab=="catalog" and not busy and not failed and canLoad()
 	   and y+gridH>=math.ceil(#visible/columns)*rowH-70 then
 		fetch(true)
@@ -3926,6 +4528,7 @@ local function fold()
 	shop.closeRoom()
 	menu.Visible=false
 	panel.Visible=false
+	glass.depth(false)
 	opener.Visible=true
 end
 hide.Activated:Connect(fold)
@@ -3935,13 +4538,17 @@ graphics.Activated:Connect(function() show(tab=="graphics" and previousTab or "g
 settings.Activated:Connect(function() show(tab=="system" and previousTab or "system") end)
 search.Activated:Connect(doSearch)
 glass.tap(more,function() if failed and not pages then reload() else fetch(true) end end)
-input.FocusLost:Connect(function(enter) if enter then doSearch() end end)
+input.FocusLost:Connect(function(enter)
+	glass.paint(shop.focusEdge,"Color",glass.white)
+	shop.focusEdge.Transparency=.46
+	if enter then doSearch() end
+end)
 undo.Activated:Connect(function() clearPreview() status("Đã về nhân vật gốc.") end)
 local duration=10
 timer.Activated:Connect(function()
 	duration=duration==10 and 20 or (duration==20 and 5 or 10)
-	timer.Text="Ẩn trong "..duration.."s"
-	photo.Text="Ẩn menu để chụp ảnh"
+	glass.say(timer,"Ẩn trong "..duration.."s")
+	glass.say(photo,"Ẩn menu để chụp ảnh")
 end)
 photo.Activated:Connect(function()
 	if closing then return end
@@ -3974,7 +4581,7 @@ local returned=player.CharacterAdded:Connect(function(char)
 end)
 show("catalog")
 beginFeed()
-status("Chọn một bộ hoặc bấm Chọn giúp.")
+status("Chọn một món hoặc thử Ngẫu nhiên.")
 task.defer(function() if not closing and not pages and not busy then fetch(false) end end)
 local function configureGraphics()
 	-- One property per instance. Never touch collisions, terrain geometry, avatars or materials.
@@ -4009,17 +4616,20 @@ local function configureGraphics()
 	local count,frames,seconds,fps=0,0,0,"-"
 	local function label()
 		if active then
-			toggle.Text=scan and "Đang quét  ·  Chạm để tắt" or "Tắt giảm tải"
+			glass.say(toggle,scan and "Đang quét  ·  Chạm để tắt" or "Tắt giảm tải")
 		elseif count>0 then
-			toggle.Text=restart and "Đang áp dụng lựa chọn…" or "Đang khôi phục…"
+			glass.say(toggle,restart and "Đang áp dụng lựa chọn…" or "Đang khôi phục…")
 		else
-			toggle.Text="Bật giảm tải"
+			glass.say(toggle,"Bật giảm tải")
 		end
-		badge.Text=fps.." FPS"
-		section.Text=gfx.Visible and ("Giảm lag · "..fps.." FPS") or "Chụp ảnh & cài đặt"
-		stats.Text=count.." hiệu ứng và chi tiết đã giảm"
-		badge.TextColor3=type(fps)=="number" and fps<30 and red or mint
-		highlight(toggle,active)
+		glass.say(badge,fps.." FPS")
+		glass.say(section,gfx.Visible and ("Giảm lag · "..fps.." FPS") or (shop.preferences.Visible and "Giao diện & thông tin" or "Chụp ảnh & cài đặt"))
+		glass.say(stats,count.." hiệu ứng và chi tiết đã giảm")
+		local low=type(fps)=="number" and fps<30
+		glass.paint(badge,"TextColor3",low and red or mint)
+		glass.paint(badge,"BackgroundColor3",low and rgb(255,234,234) or rgb(232,245,237))
+		glass.paint(toggle,"BackgroundColor3",active and slate or accent)
+		glass.paint(toggle,"TextColor3",active and ink or glass.white)
 	end
 	local function apply(obj)
 		if saved[obj]~=nil or not obj.Parent then return end
