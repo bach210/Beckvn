@@ -1,4 +1,4 @@
--- Bhub • Local avatar studio for Roblox. UI, appearance and graphics are client-only.
+-- Bhub v15 • Local avatar studio for Roblox. UI, appearance and graphics are client-only.
 local Players=game:GetService("Players")
 local player=Players.LocalPlayer
 local parent=player:WaitForChild("PlayerGui")
@@ -1049,7 +1049,6 @@ local function dispose(p)
 	shop.endMotion(p)
 	if p.binding then run:UnbindFromRenderStep(p.binding) end
 	for _,c in ipairs(p.connections) do c:Disconnect() end
-	for part in pairs(p.shadows or {}) do pcall(function() part.CastShadow=true end) end
 	for part,old in pairs(p.hidden) do
 		pcall(function()
 			if part.LocalTransparencyModifier==1 then part.LocalTransparencyModifier=old end
@@ -1057,7 +1056,7 @@ local function dispose(p)
 	end
 	for _,v in ipairs(p.clothing or {}) do
 		pcall(function()
-			if v.obj.Parent==p.char and v.obj[v.key]==v.url then
+			if v.obj.Parent==v.owner and v.obj[v.key]==v.url then
 				if v.created then v.obj:Destroy() else v.obj[v.key]=v.old end
 			end
 		end)
@@ -1065,7 +1064,6 @@ local function dispose(p)
 	if p.base then p.base:Destroy() end
 	if p.model then p.model:Destroy() end
 	if p.layer then p.layer:Destroy() end
-	if p.visuals then p.visuals:Destroy() end
 end
 local resumeLook
 local function clearPreview()
@@ -1179,6 +1177,7 @@ end
 function shop.buildRig(desc,stale)
 	for attempt=1,2 do
 		local model=Players:CreateHumanoidModelFromDescriptionAsync(desc,Enum.HumanoidRigType.R15)
+		assert(not model.Parent and model~=player.Character,"Mẫu phải độc lập với nhân vật đang chơi.")
 		if stale() then model:Destroy() return nil end
 		local trunk=model:FindFirstChild("UpperTorso") or model:FindFirstChild("LowerTorso") or model:FindFirstChild("Torso")
 		if trunk and trunk:IsA("BasePart") and model:FindFirstChildOfClass("Humanoid") then
@@ -1408,14 +1407,10 @@ local function buildLook(p,entry)
 	end
 	p.items=items
 	p.native=p.original and not p.fromAccount and #items>0
-	p.rigid={}
+	-- Only texture templates may be applied directly. Meshes, including hats,
+	-- always stay inside a private WorldModel.
 	for _,v in ipairs(items) do
-		local t=shop.types[v.kind]
-		if t[4] and not t[5] and t[4]~="Eyebrow" and t[4]~="Eyelash" then
-			p.rigid[t[4]]=true
-		elseif not classic[v.kind] then
-			p.native=false
-		end
+		if not classic[v.kind] and v.kind~="Face" then p.native=false break end
 	end
 	p.working=p.base:Clone()
 	local desc=assemble(p.working,items)
@@ -1427,118 +1422,37 @@ end
 local function collectClassic(p)
 	p.templates={}
 	for _,e in ipairs(p.items) do
+		if e.kind=="Face" then
+			local function decal(model)
+				local head=model:FindFirstChild("Head")
+				if not head or head:FindFirstChildOfClass("FaceControls") then return end
+				local face=head:FindFirstChildOfClass("Decal")
+				if face and face.Name:lower()=="face" then return face end
+			end
+			local src,dst=decal(p.model),decal(p.char)
+			if not src or not dst or src.Texture=="" or src.Face~=dst.Face then return false end
+			table.insert(p.templates,{target=dst,key="Texture",url=src.Texture})
+			continue
+		end
 		local t=classic[e.kind]
-		if not t then continue end
+		if not t then return false end
 		local part=p.model:FindFirstChildOfClass(t[1])
 		if not part or not part[t[2]] or part[t[2]]=="" then return false end
 		p.templates[#p.templates+1]={class=t[1],key=t[2],url=part[t[2]]}
 	end
 	return true
 end
--- A rigid cosmetic only needs one visual handle and two attachments. Keep
--- the original body, lighting, shadows and depth testing. No live welds.
-function shop.rigidPlan(p)
-	if not next(p.rigid) then return true end
-	local list,found={},{}
-	for _,accessory in ipairs(p.model:GetChildren()) do
-		if not accessory:IsA("Accessory") then continue end
-		local key=tostring(accessory.AccessoryType):match("([%w]+)$")
-		if not p.rigid[key] then continue end
-		if found[key] then return false end
-		local handle=accessory:FindFirstChild("Handle")
-		if not handle or not handle:IsA("BasePart") or handle:FindFirstChildOfClass("WrapLayer") then return false end
-		local socket=handle:FindFirstChildOfClass("Attachment")
-		if not socket then return false end
-		local target
-		for _,body in ipairs(p.char:GetChildren()) do
-			if body:IsA("BasePart") then
-				local obj=body:FindFirstChild(socket.Name)
-				if obj and obj:IsA("Attachment") then target=obj break end
-			end
-		end
-		if not target then return false end
-		list[#list+1]={source=handle,target=target,inverse=socket.CFrame:Inverse()}
-		found[key]=true
-	end
-	for key in pairs(p.rigid) do if not found[key] then return false end end
-	p.handles=list
-	return true
-end
-function shop.copyHandles(p)
-	p.visuals=Instance.new("Folder")
-	p.visuals.Name="BhubAccessories"
-	for _,item in ipairs(p.handles) do
-		local part=item.source:Clone()
-		item.source=nil
-		for _,v in ipairs(part:GetDescendants()) do
-			if not (v:IsA("DataModelMesh") or v:IsA("Decal") or v:IsA("SurfaceAppearance")) then
-				v:Destroy()
-			end
-		end
-		part.Anchored=true
-		part.CanCollide=false
-		part.CanQuery=false
-		part.CanTouch=false
-		part.Massless=true
-		part.CastShadow=true
-		part.LocalTransparencyModifier=0
-		part.Parent=p.visuals
-		item.part=part
-	end
-end
-function shop.bindRigid(p)
-	local char=p.char
-	local head=assert(char:FindFirstChild("Head"),"Nhân vật chưa có đầu.")
-	local function mask(part)
-		if not part:IsA("BasePart") or p.hidden[part]~=nil then return end
-		local a=part:FindFirstAncestorOfClass("Accessory")
-		if a and p.rigid[tostring(a.AccessoryType):match("([%w]+)$")] then
-			p.hidden[part]=part.LocalTransparencyModifier
-		end
-	end
-	for _,v in ipairs(char:GetDescendants()) do mask(v) end
-	p.connections[#p.connections+1]=char.DescendantAdded:Connect(mask)
-	local function frame()
-		local camera=workspace.CurrentCamera
-		local visible=not shop.inspecting and camera and (head.Position-camera:GetRenderCFrame().Position).Magnitude>math.clamp(head.Size.Y*.8,.15,1.5)
-		for _,item in ipairs(p.handles) do
-			if not item.target:IsDescendantOf(char) then error("Điểm gắn đã thay đổi.") end
-			item.part.CFrame=item.target.WorldCFrame*item.inverse
-		end
-		local owner=visible and camera or nil
-		if p.visuals.Parent~=owner then p.visuals.Parent=owner end
-		for part,old in pairs(p.hidden) do
-			if not part:IsDescendantOf(char) then
-				if part.LocalTransparencyModifier==1 then part.LocalTransparencyModifier=old end
-				p.hidden[part]=nil
-			elseif visible then
-				if part.LocalTransparencyModifier~=1 then part.LocalTransparencyModifier=1 end
-			elseif part.LocalTransparencyModifier==1 then
-				part.LocalTransparencyModifier=old
-			end
-		end
-	end
-	frame()
-	p.binding="Bhub_Rigid_"..player.UserId.."_"..wearID
-	run:BindToRenderStep(p.binding,Enum.RenderPriority.Last.Value-1,function()
-		if preview~=p then return end
-		local ok,err=pcall(frame)
-		if not ok then clearPreview() issue("Gắn phụ kiện",err) end
-	end)
-end
-
 local function dressClassic(p)
 	p.clothing={}
 	for _,v in ipairs(p.templates) do
-		local obj=p.char:FindFirstChildOfClass(v.class)
+		local obj=v.target or p.char:FindFirstChildOfClass(v.class)
 		local created=not obj
 		if not obj then obj=Instance.new(v.class) end
-		p.clothing[#p.clothing+1]={obj=obj,key=v.key,old=obj[v.key],url=v.url,created=created}
+		p.clothing[#p.clothing+1]={obj=obj,owner=obj.Parent or p.char,key=v.key,old=obj[v.key],url=v.url,created=created}
 		obj[v.key]=v.url
 		if created then obj.Parent=p.char end
 	end
-	if p.handles then shop.bindRigid(p) end
-	p.rig=p.handles and "3D" or "Classic"
+	p.rig="Classic"
 end
 
 local function roster(reset,leaving)
@@ -1600,6 +1514,22 @@ function shop.copySky(view)
 			copy.Parent=view
 		end)
 	end
+end
+-- Never put preview geometry under the game camera, character or Workspace.
+function shop.inStudio(p)
+	return not p.detached and p.model.Parent==p.world and p.world.Parent==p.view
+		and p.view:IsDescendantOf(parent) and not p.view:IsDescendantOf(workspace)
+end
+function shop.mount(p,view,name)
+	assert(view:IsA("ViewportFrame") and view:IsDescendantOf(parent) and not view:IsDescendantOf(workspace))
+	assert(not p.model.Parent and p.model~=player.Character)
+	p.view=view
+	p.world=ui("WorldModel",view,{Name=name})
+	p.model.Parent=p.world
+	assert(shop.inStudio(p))
+	table.insert(p.connections,p.model.DescendantRemoving:Connect(function(v)
+		if v:IsA("BasePart") then p.detached=true end
+	end))
 end
 -- Open a fitting room on demand. Only this temporary WorldModel is turned
 -- by dragging. The scene camera, the player's rig and its tracks are read-only.
@@ -1718,8 +1648,7 @@ do
 				v.CanQuery=false
 			end
 		end
-		p.world=ui("WorldModel",canvas,{Name="StudioWorld"})
-		model.Parent=p.world
+		shop.mount(p,canvas,"StudioWorld")
 		model:PivotTo(CFrame.new())
 		shop.playMood(p)
 		local bounds,extent=model:GetBoundingBox()
@@ -1761,6 +1690,7 @@ do
 		listen(inputService.WindowFocusReleased,function() finger=nil end)
 		listen(run.PreRender,function(dt)
 			if active~=p then return end
+			if not shop.inStudio(p) then shop.closeRoom() return end
 			local playing=shop.playMotion(p,p.key~="Still" and p.key or nil,dt)
 			if playing and p.displayed~=p.key then
 				label.Text="Kéo để xoay · Chạm tên dáng để đổi"
@@ -1788,74 +1718,119 @@ do
 	shop.fitStudio(size.Y>size.X and 386 or 766,size.Y>size.X and 696 or 484)
 end
 
--- The pose driver stays in WorldModel. Only inert geometry enters the camera's scene.
-function shop.makeScene(p)
-	local bones={}
-	for i,v in ipairs(p.parts) do v:SetAttribute("BhubPart",i) end
-	for _,v in ipairs(p.model:GetDescendants()) do
-		if v:IsA("Bone") then
-			table.insert(bones,v)
-			v:SetAttribute("BhubBone",#bones)
+-- Keep all lighting changes local to the outfit. Probe only while visible.
+function shop.outfitLight(view,head,blocked)
+	local waitFor,blend=0,0
+	local fill,key,axis
+	local up=Vector3.new(0,48,0)
+	-- Sample one nearby point light without enumerating the map.
+	local filter,nearColor,nearDir,amount,skip
+	local function nearby(pos)
+		if glass.light or not OverlapParams then amount=0 return end
+		if not filter then
+			filter=OverlapParams.new()
+			filter.FilterType=Enum.RaycastFilterType.Exclude
+			filter.MaxParts=24
 		end
-	end
-	p.model.Archivable=true
-	local copy=assert(p.model:Clone())
-	p.visuals=copy
-	local targets,poses={},{}
-	for _,v in ipairs(copy:GetDescendants()) do
-		if v:IsA("BasePart") then
-			local i=v:GetAttribute("BhubPart")
-			assert(p.parts[i] and not targets[i])
-			targets[i]=v
-			v.Anchored=true
-			v.CanCollide=false
-			v.CanTouch=false
-			v.CanQuery=false
-			v.Massless=true
-			v.CastShadow=v.Name~="HumanoidRootPart"
-			v.LocalTransparencyModifier=0
-		elseif v:IsA("Bone") then
-			table.insert(poses,{assert(bones[v:GetAttribute("BhubBone")]),v})
-		elseif v:IsA("JointInstance") or v:IsA("WeldConstraint") or v:IsA("Constraint") then
-			v.Enabled=false
-		elseif v:IsA("Animator") or v:IsA("BaseScript") or v:IsA("BodyMover") or v:IsA("Sound")
-			or v:IsA("ParticleEmitter") or v:IsA("Trail") or v:IsA("Beam") or v:IsA("Light") then
-			v:Destroy()
-		end
-	end
-	for i in ipairs(p.parts) do assert(targets[i]) end
-	local rig=assert(copy:FindFirstChildOfClass("Humanoid"))
-	rig.RequiresNeck=false
-	rig.EvaluateStateMachine=false
-	rig.BreakJointsOnDeath=false
-	rig.AutoRotate=false
-	rig.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
-	local previous={}
-	p.present=function(show)
-		local owner=show and p.sceneCamera or nil
-		if owner then
-			local origin=p.root.CFrame.Position
-			for i,v in ipairs(targets) do
-				local cf=(p.playing and p.parts[i].CFrame or p.pose[i])+origin
-				if previous[i]~=cf then
-					v.CFrame=cf
-					previous[i]=cf
-				end
-			end
-			for _,pair in ipairs(poses) do
-				local pose=pair[1].Transform
-				if pair[3]~=pose then
-					pair[2].Transform=pose
-					pair[3]=pose
+		filter.FilterDescendantsInstances={head.Parent,workspace.CurrentCamera}
+		local best,delta,lamp,owner=0
+		for _,part in ipairs(workspace:GetPartBoundsInRadius(pos,18,filter)) do
+			local light=part:FindFirstChildWhichIsA("PointLight",true)
+			if light and light.Enabled and light.Range>0 and light.Brightness>0 then
+				local mount=light.Parent
+				local origin=mount:IsA("Attachment") and mount.WorldPosition or part.Position
+				local d=origin-pos
+				local dist=d.Magnitude
+				if dist>.05 and dist<light.Range then
+					local value=(1-dist/light.Range)^2*math.min(light.Brightness,5)
+					if value>best then best,delta,lamp,owner=value,d,light,part end
 				end
 			end
 		end
-		if copy.Parent~=owner then copy.Parent=owner end
+		amount=0
+		if lamp and not blocked(pos,delta,owner) then
+			nearColor,nearDir,amount=lamp.Color,-delta.Unit,math.min(.65,best*.66)
+		end
+	end
+	local function tone(c,gain,lo,hi)
+		return Color3.new(math.clamp(c.R*gain,lo,hi),math.clamp(c.G*gain,lo,hi),math.clamp(c.B*gain,lo,hi))
+	end
+	local function sample()
+		local sun=lighting:GetSunDirection()
+		local day=math.clamp((sun.Y+.12)*2,0,1)
+		local src=day>.5 and sun or lighting:GetMoonDirection()
+		local pos=head.Position
+		local roof=blocked(pos,up)
+		local shade=roof or (day>.5 and lighting.GlobalShadows and blocked(pos,src*144))
+		local power=math.clamp((lighting.Brightness or 2)*.5,0,1.3)
+		local exposure=2^math.clamp((lighting.ExposureCompensation or 0)*.32,-.4,.32)
+		local ambient=lighting.Ambient:Lerp(lighting.OutdoorAmbient,roof and .1 or .8)
+		local bounce=rgb(118,125,143):Lerp(rgb(168,165,159),day)
+		fill=tone(ambient:Lerp(bounce,.57),exposure,.29,.74)
+		local direct=rgb(137,155,194):Lerp(rgb(255,243,225),day)
+		local shift=lighting.ColorShift_Top
+		if shift then direct=direct:Lerp(shift,math.max(shift.R,shift.G,shift.B)*.38) end
+		key=tone(direct,(.38+.59*power)*(shade and .56 or 1)*exposure,.2,1)
+		-- Keep the light above the horizon through dawn and dusk.
+		axis=Vector3.new(-src.X,-math.max(src.Y,.32),-src.Z).Unit
+		skip=not skip
+		if skip or glass.light then
+			if not pcall(nearby,pos) then amount=0 end
+		end
+		if amount and amount>0 then
+			local weight=amount*(shade and 1 or 1-day*.72)
+			fill=fill:Lerp(nearColor,weight*.28)
+			key=key:Lerp(nearColor,weight)
+			local mixed=axis:Lerp(nearDir,weight)
+			if mixed.Magnitude>.1 then axis=mixed.Unit end
+		end
+	end
+	return function(dt)
+		if not lighting.OutdoorAmbient then return end
+		dt=math.clamp(dt or 1/60,0,.1)
+		waitFor=waitFor-dt
+		if waitFor<=0 then
+			waitFor=glass.light and .55 or .22
+			local first=not key
+			if not pcall(sample) then waitFor=2 return end
+			if first then
+				view.Ambient,view.LightColor,view.LightDirection=fill,key,axis
+				return
+			end
+		end
+		if not axis then return end
+		blend=blend+dt
+		if blend<(glass.light and .065 or .032) then return end
+		local t=1-math.exp(-blend*7)
+		blend=0
+		view.Ambient=view.Ambient:Lerp(fill,t)
+		view.LightColor=view.LightColor:Lerp(key,t)
+		view.LightDirection=view.LightDirection:Lerp(axis,t).Unit
 	end
 end
-function shop.dropScene(p)
-	p.present=nil
-	if p.visuals then p.visuals:Destroy() p.visuals=nil end
+
+-- Warm the selected outfit's image assets only, without blocking equip or requiring every URL to load.
+function shop.warmImages(p)
+	local ids,seen={},{}
+	for _,v in ipairs(p.model:GetDescendants()) do
+		local id
+		if v:IsA("MeshPart") then id=v.TextureID
+		elseif v:IsA("SpecialMesh") then id=v.TextureId
+		elseif v:IsA("Decal") then id=v.Texture
+		elseif v:IsA("Shirt") then id=v.ShirtTemplate
+		elseif v:IsA("Pants") then id=v.PantsTemplate
+		elseif v:IsA("ShirtGraphic") then id=v.Graphic end
+		if id and id~="" and not seen[id] then
+			seen[id]=true
+			table.insert(ids,id)
+		end
+	end
+	if #ids>0 then
+		task.defer(function()
+			if p.ended then return end
+			pcall(function() game:GetService("ContentProvider"):PreloadAsync(ids) end)
+		end)
+	end
 end
 local function prepare(p)
 	local model,char=p.model,p.char
@@ -1999,23 +1974,8 @@ local function prepare(p)
 		LightDirection=Vector3.new(-.5,-1,-.45)})
 	-- Let the preview pick up the local sky and sun without changing game lighting.
 	shop.copySky(view)
-	local nextLight=0
-	local function syncLight()
-		local now=os.clock()
-		if now<nextLight or not lighting.OutdoorAmbient then return end
-		nextLight=now+(glass.light and 1.2 or .35)
-		local sun=lighting:GetSunDirection()
-		local day=math.clamp(sun.Y*2.4,0,1)
-		local ambient=lighting.Ambient:Lerp(lighting.OutdoorAmbient,.55)
-		view.Ambient=ambient:Lerp(rgb(140,143,154),.42)
-		view.LightDirection=day>0 and -sun or -lighting:GetMoonDirection()
-		view.LightColor=rgb(133,153,197):Lerp(rgb(255,245,226),day)
-	end
-
-	local world=ui("WorldModel",view,{Name="DisplayWorld"})
 	local mirror=ui("Camera",view,{Name="OutfitCamera"})
 	view.CurrentCamera=mirror
-	p.view=view
 	local ray=RaycastParams.new()
 	ray.FilterType=Enum.RaycastFilterType.Exclude
 	ray.FilterDescendantsInstances={char}
@@ -2024,14 +1984,15 @@ local function prepare(p)
 	-- The preview and camera share the same local origin to avoid large world coordinates.
 	local tooNear=false
 	local accepted,elapsed,samples=nil,0,0
-	local function obscured(origin,delta)
+	local function obscured(origin,delta,owner)
 		local hit=workspace:Raycast(origin,delta,ray)
 		if not hit then return false end
 		local obj=hit.Instance
+		if owner and obj==owner then return false end
 		return not obj or not obj:IsA("BasePart") or obj.Transparency<0.85
 	end
-	-- A centered crop preserves the pixel focal length on both axes. No
-	-- supersampling, upscaled images or per-frame viewport reallocations.
+	local syncLight=shop.outfitLight(view,head,obscured)
+	-- Round both margins to whole pixels, preserving the original optical center.
 	local radius,rx,ry,steady=0,1,1,0
 	for _,part in ipairs(p.parts) do
 		if part.Size and part.Size.Magnitude and part.Position then
@@ -2050,7 +2011,9 @@ local function prepare(p)
 			local projected=r*size.Y*.5/half
 			local function cover(c,n)
 				local bounds=(math.abs(c-.5*n)*point.Z+projected)/(point.Z-r)
-				return math.clamp(math.ceil((bounds+24)*8/n)/4,.5,1)
+				local pad=glass.light and 24 or 40
+				local margin=math.max(0,math.floor((n*.5-math.max(96,bounds+pad))/32)*32)
+				return 1-2*margin/n
 			end
 			x=cover(point.X,size.X)
 			if point.Y then y=cover(point.Y,size.Y) end
@@ -2081,8 +2044,6 @@ local function prepare(p)
 		local headDelta=head.Position-camCF.Position
 		local proximity=math.clamp(head.Size.Y,.15,1.65)
 		tooNear=headDelta.Magnitude<proximity*(tooNear and 1.35 or .8)
-		if p.present then return not tooNear end
-		syncLight()
 		local point=camera:WorldToViewportPoint(root.Position)
 		if tooNear or point.Z<=0 then
 			accepted,elapsed,samples=false,0,0
@@ -2100,6 +2061,7 @@ local function prepare(p)
 			end
 		end
 		if not accepted then return false end
+		syncLight(dt)
 		fitProjection(camera,point,dt)
 		mirror.CFrame=camCF-root.CFrame.Position
 		return true
@@ -2107,7 +2069,6 @@ local function prepare(p)
 	local pelvis=char:FindFirstChild("LowerTorso")
 	local lowerSocket=pelvis and pelvis:FindFirstChild("RootRigAttachment")
 	local rootSocket=root:FindFirstChild("RootRigAttachment")
-	p.pose=transforms
 	local written={}
 	local function align(dt)
 		local h,newFactor=heights()
@@ -2161,7 +2122,6 @@ local function prepare(p)
 		for _,pair in ipairs(followers) do
 			transforms[pair[2]]=transforms[pair[1]]*pair[3]
 		end
-		if p.present and not p.animator then return end
 		for i,part in ipairs(p.parts) do
 			if written[i]~=transforms[i] then
 				part.CFrame=transforms[i]
@@ -2179,8 +2139,8 @@ local function prepare(p)
 		p.stage="Dáng tĩnh"
 		align()
 	end
-	if not pcall(shop.makeScene,p) then shop.dropScene(p) end
-	model.Parent=world
+	shop.mount(p,view,"DisplayWorld")
+	shop.warmImages(p)
 	shop.playMood(p)
 end
 local function snapshot(p,id,name)
@@ -2190,19 +2150,13 @@ local function snapshot(p,id,name)
 end
 local function bind(p)
 	local char=p.char
-	p.shadows={}
 	local function mask(part)
 		if p.hidden[part]~=nil or not (part:IsA("BasePart") or part:IsA("Decal")) then return end
 		if part:FindFirstAncestorOfClass("Tool") then return end
-		if p.present and part:IsA("BasePart") and part.CastShadow then
-			p.shadows[part]=true
-			part.CastShadow=false
-		end
 		p.hidden[part]=part.LocalTransparencyModifier
 		part.LocalTransparencyModifier=1
 	end
 	local function unmask(part)
-		if p.shadows[part] then part.CastShadow=true p.shadows[part]=nil end
 		local old=p.hidden[part]
 		p.hidden[part]=nil
 		if old~=nil and part.LocalTransparencyModifier==1 then part.LocalTransparencyModifier=old end
@@ -2212,15 +2166,8 @@ local function bind(p)
 	end
 	local function frame(dt)
 		local visibleNow=not shop.inspecting and p.inView(dt)
-		if visibleNow then p.align(dt) end
-		if p.present and not pcall(p.present,visibleNow) then
-			shop.dropScene(p)
-			for part in pairs(p.shadows) do part.CastShadow=true end
-			table.clear(p.shadows)
-			visibleNow=not shop.inspecting and p.inView(dt)
-			if visibleNow then p.align(0) end
-		end
 		if visibleNow then
+			p.align(dt)
 			if not p.shown then
 				for _,part in ipairs(char:GetDescendants()) do mask(part) end
 			else
@@ -2231,9 +2178,10 @@ local function bind(p)
 		elseif p.shown then
 			for part in pairs(p.hidden) do unmask(part) end
 		end
-		p.shown=visibleNow
-		local overlay=visibleNow and not p.present
-		if p.view.Visible~=overlay then p.view.Visible=overlay end
+		if p.shown~=visibleNow then
+			p.shown=visibleNow
+			p.view.Visible=visibleNow
+		end
 	end
 	p.stage="Đồng bộ góc nhìn"
 	frame()
@@ -2243,7 +2191,7 @@ local function bind(p)
 	p.binding="Bhub_Outfit_"..tostring(player.UserId).."_"..tostring(wearID)
 	run:BindToRenderStep(p.binding,Enum.RenderPriority.Last.Value-1,function(dt)
 		if preview~=p then return end
-		if player.Character~=char or not p.root.Parent or not p.model.Parent or not p.layer.Parent then
+		if player.Character~=char or not p.root.Parent or not shop.inStudio(p) or p.layer.Parent~=parent then
 			local last=snapshot(preview,preview.entry.id,preview.entry.title)
 			last.transient=true
 			clearPreview()
@@ -2280,21 +2228,10 @@ local function wear(entry)
 		p.model=shop.buildRig(desc,stale)
 		if stale() then return end
 		p.stage="Hiển thị"
-		local ready=false
 		if p.native and collectClassic(p) then
-			local success,valid=pcall(function()
-				if not shop.rigidPlan(p) then return false end
-				if p.handles then shop.copyHandles(p) end
-				return true
-			end)
-			ready=success and valid
-		end
-		if ready then
 			p.model:Destroy()
 			p.model=nil
 		else
-			if p.visuals then p.visuals:Destroy() p.visuals=nil end
-			p.handles=nil
 			p.native=false
 			prepare(p)
 		end
