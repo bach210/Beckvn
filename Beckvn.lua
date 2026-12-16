@@ -1049,6 +1049,7 @@ local function dispose(p)
 	shop.endMotion(p)
 	if p.binding then run:UnbindFromRenderStep(p.binding) end
 	for _,c in ipairs(p.connections) do c:Disconnect() end
+	for part in pairs(p.shadows or {}) do pcall(function() part.CastShadow=true end) end
 	for part,old in pairs(p.hidden) do
 		pcall(function()
 			if part.LocalTransparencyModifier==1 then part.LocalTransparencyModifier=old end
@@ -1787,6 +1788,75 @@ do
 	shop.fitStudio(size.Y>size.X and 386 or 766,size.Y>size.X and 696 or 484)
 end
 
+-- The pose driver stays in WorldModel. Only inert geometry enters the camera's scene.
+function shop.makeScene(p)
+	local bones={}
+	for i,v in ipairs(p.parts) do v:SetAttribute("BhubPart",i) end
+	for _,v in ipairs(p.model:GetDescendants()) do
+		if v:IsA("Bone") then
+			table.insert(bones,v)
+			v:SetAttribute("BhubBone",#bones)
+		end
+	end
+	p.model.Archivable=true
+	local copy=assert(p.model:Clone())
+	p.visuals=copy
+	local targets,poses={},{}
+	for _,v in ipairs(copy:GetDescendants()) do
+		if v:IsA("BasePart") then
+			local i=v:GetAttribute("BhubPart")
+			assert(p.parts[i] and not targets[i])
+			targets[i]=v
+			v.Anchored=true
+			v.CanCollide=false
+			v.CanTouch=false
+			v.CanQuery=false
+			v.Massless=true
+			v.CastShadow=v.Name~="HumanoidRootPart"
+			v.LocalTransparencyModifier=0
+		elseif v:IsA("Bone") then
+			table.insert(poses,{assert(bones[v:GetAttribute("BhubBone")]),v})
+		elseif v:IsA("JointInstance") or v:IsA("WeldConstraint") or v:IsA("Constraint") then
+			v.Enabled=false
+		elseif v:IsA("Animator") or v:IsA("BaseScript") or v:IsA("BodyMover") or v:IsA("Sound")
+			or v:IsA("ParticleEmitter") or v:IsA("Trail") or v:IsA("Beam") or v:IsA("Light") then
+			v:Destroy()
+		end
+	end
+	for i in ipairs(p.parts) do assert(targets[i]) end
+	local rig=assert(copy:FindFirstChildOfClass("Humanoid"))
+	rig.RequiresNeck=false
+	rig.EvaluateStateMachine=false
+	rig.BreakJointsOnDeath=false
+	rig.AutoRotate=false
+	rig.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
+	local previous={}
+	p.present=function(show)
+		local owner=show and p.sceneCamera or nil
+		if owner then
+			local origin=p.root.CFrame.Position
+			for i,v in ipairs(targets) do
+				local cf=(p.playing and p.parts[i].CFrame or p.pose[i])+origin
+				if previous[i]~=cf then
+					v.CFrame=cf
+					previous[i]=cf
+				end
+			end
+			for _,pair in ipairs(poses) do
+				local pose=pair[1].Transform
+				if pair[3]~=pose then
+					pair[2].Transform=pose
+					pair[3]=pose
+				end
+			end
+		end
+		if copy.Parent~=owner then copy.Parent=owner end
+	end
+end
+function shop.dropScene(p)
+	p.present=nil
+	if p.visuals then p.visuals:Destroy() p.visuals=nil end
+end
 local function prepare(p)
 	local model,char=p.model,p.char
 	-- Apply the experience's uniform avatar scale only to the private model.
@@ -2001,7 +2071,6 @@ local function prepare(p)
 	end
 
 	local function inView(dt)
-		syncLight()
 		local camera=workspace.CurrentCamera
 		if not camera then return false end
 		if p.sceneCamera~=camera then
@@ -2012,6 +2081,8 @@ local function prepare(p)
 		local headDelta=head.Position-camCF.Position
 		local proximity=math.clamp(head.Size.Y,.15,1.65)
 		tooNear=headDelta.Magnitude<proximity*(tooNear and 1.35 or .8)
+		if p.present then return not tooNear end
+		syncLight()
 		local point=camera:WorldToViewportPoint(root.Position)
 		if tooNear or point.Z<=0 then
 			accepted,elapsed,samples=false,0,0
@@ -2036,6 +2107,7 @@ local function prepare(p)
 	local pelvis=char:FindFirstChild("LowerTorso")
 	local lowerSocket=pelvis and pelvis:FindFirstChild("RootRigAttachment")
 	local rootSocket=root:FindFirstChild("RootRigAttachment")
+	p.pose=transforms
 	local written={}
 	local function align(dt)
 		local h,newFactor=heights()
@@ -2089,6 +2161,7 @@ local function prepare(p)
 		for _,pair in ipairs(followers) do
 			transforms[pair[2]]=transforms[pair[1]]*pair[3]
 		end
+		if p.present and not p.animator then return end
 		for i,part in ipairs(p.parts) do
 			if written[i]~=transforms[i] then
 				part.CFrame=transforms[i]
@@ -2106,6 +2179,7 @@ local function prepare(p)
 		p.stage="Dáng tĩnh"
 		align()
 	end
+	if not pcall(shop.makeScene,p) then shop.dropScene(p) end
 	model.Parent=world
 	shop.playMood(p)
 end
@@ -2116,13 +2190,19 @@ local function snapshot(p,id,name)
 end
 local function bind(p)
 	local char=p.char
+	p.shadows={}
 	local function mask(part)
-		if p.hidden[part]~=nil or not part:IsA("BasePart") then return end
+		if p.hidden[part]~=nil or not (part:IsA("BasePart") or part:IsA("Decal")) then return end
 		if part:FindFirstAncestorOfClass("Tool") then return end
+		if p.present and part:IsA("BasePart") and part.CastShadow then
+			p.shadows[part]=true
+			part.CastShadow=false
+		end
 		p.hidden[part]=part.LocalTransparencyModifier
 		part.LocalTransparencyModifier=1
 	end
 	local function unmask(part)
+		if p.shadows[part] then part.CastShadow=true p.shadows[part]=nil end
 		local old=p.hidden[part]
 		p.hidden[part]=nil
 		if old~=nil and part.LocalTransparencyModifier==1 then part.LocalTransparencyModifier=old end
@@ -2132,8 +2212,15 @@ local function bind(p)
 	end
 	local function frame(dt)
 		local visibleNow=not shop.inspecting and p.inView(dt)
+		if visibleNow then p.align(dt) end
+		if p.present and not pcall(p.present,visibleNow) then
+			shop.dropScene(p)
+			for part in pairs(p.shadows) do part.CastShadow=true end
+			table.clear(p.shadows)
+			visibleNow=not shop.inspecting and p.inView(dt)
+			if visibleNow then p.align(0) end
+		end
 		if visibleNow then
-			p.align(dt)
 			if not p.shown then
 				for _,part in ipairs(char:GetDescendants()) do mask(part) end
 			else
@@ -2144,10 +2231,9 @@ local function bind(p)
 		elseif p.shown then
 			for part in pairs(p.hidden) do unmask(part) end
 		end
-		if p.shown~=visibleNow then
-			p.shown=visibleNow
-			p.view.Visible=visibleNow
-		end
+		p.shown=visibleNow
+		local overlay=visibleNow and not p.present
+		if p.view.Visible~=overlay then p.view.Visible=overlay end
 	end
 	p.stage="Đồng bộ góc nhìn"
 	frame()
