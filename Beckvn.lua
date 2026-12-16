@@ -9,7 +9,7 @@ if parent:FindFirstChild("MobileFPSPanel") then
 	return
 end
 local rgb=Color3.fromRGB
-local bg,slate,tile,ink,muted=rgb(242,242,242),rgb(255,255,255),rgb(250,250,250),rgb(27,27,29),rgb(78,78,81)
+local bg,slate,tile,ink,muted=rgb(221,221,222),rgb(245,245,246),rgb(232,232,233),rgb(24,24,26),rgb(58,58,61)
 local accent,lilac,mint,red=rgb(38,38,40),rgb(66,66,68),rgb(59,59,62),rgb(157,44,49)
 -- Glass uses static, local UI surfaces. No scene blur, animation loop or screen capture.
 local glass={effects={},mode=1,light=false,low=0,high=0}
@@ -37,11 +37,11 @@ local function stroke(o,color)
 end
 function glass.surface(o,alpha,strong)
 	o.BackgroundTransparency=alpha
-	local edge=stroke(o,slate)
-	edge.Thickness=strong and 1.4 or 1
-	edge.Transparency=strong and .09 or .37
+	local edge=stroke(o,rgb(255,255,255))
+	edge.Thickness=strong and 1.15 or 1
+	edge.Transparency=strong and .19 or .52
 	if strong then
-		local sheen=gradient(edge,slate,rgb(174,174,176))
+		local sheen=gradient(edge,rgb(255,255,255),rgb(160,160,164))
 		sheen.Rotation=76
 		table.insert(glass.effects,sheen)
 	end
@@ -54,9 +54,9 @@ function glass.panel(o,alpha)
 	g.Rotation=73
 	g.Color=ColorSequence.new({
 		ColorSequenceKeypoint.new(0,slate),
-		ColorSequenceKeypoint.new(.18,rgb(246,246,246)),
-		ColorSequenceKeypoint.new(.47,rgb(228,228,230)),
-		ColorSequenceKeypoint.new(.86,rgb(237,237,238)),
+		ColorSequenceKeypoint.new(.14,rgb(230,230,232)),
+		ColorSequenceKeypoint.new(.54,rgb(211,211,214)),
+		ColorSequenceKeypoint.new(.91,rgb(222,222,224)),
 		ColorSequenceKeypoint.new(1,slate)
 	})
 	return glass.surface(o,alpha,true)
@@ -153,6 +153,7 @@ local function btn(owner,id,x,y,w,h,str,color)
 	else
 		glass.surface(b,.23,false)
 	end
+	if owner:IsA("ScrollingFrame") then glass.watch(b,owner) end
 	return b
 end
 local function pic(owner,id,x,y,w,h)
@@ -162,7 +163,7 @@ end
 local function highlight(b,on)
 	b.BackgroundColor3=on and accent or tile
 	b.TextColor3=on and slate or ink
-	b.BackgroundTransparency=on and .015 or .32
+	b.BackgroundTransparency=on and .015 or .37
 end
 local gui=ui("ScreenGui",parent,{Name="MobileFPSPanel",ResetOnSpawn=false,DisplayOrder=25,
 	ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
@@ -170,20 +171,20 @@ local panel=rect(gui,"Wardrobe",0,0,628,364,bg,30)
 panel.Active=true
 panel.AnchorPoint=Vector2.new(.5,.5)
 panel.Position=UDim2.fromScale(.5,.5)
-glass.panel(panel,.18)
+glass.panel(panel,.22)
 local scale=ui("UIScale",panel,{Scale=1})
 local inputService=game:GetService("UserInputService")
 local opener=ui("TextButton",gui,{Name="Open",Text="",TextSize=15,Font=Enum.Font.GothamBold,
 	TextColor3=ink,BackgroundColor3=ink,BorderSizePixel=0,AutoButtonColor=false,
-	Size=UDim2.fromOffset(58,58),Active=true,Visible=false},29)
+	Size=UDim2.fromOffset(52,52),Active=true,Visible=false},26)
 glass.panel(opener,.16)
-local launcherLabel=text(opener,"LauncherLabel",0,0,58,58,"Bhub",15,ink)
+local launcherLabel=text(opener,"LauncherLabel",0,0,52,52,"Bhub",14,ink)
 launcherLabel.TextXAlignment=Enum.TextXAlignment.Center
 local drag,buttonX,buttonY=nil,14,84
 local function dock(x,y)
 	local size=gui.AbsoluteSize
-	buttonX=math.clamp(x,6,math.max(6,size.X-64))
-	buttonY=math.clamp(y,6,math.max(6,size.Y-64))
+	buttonX=math.clamp(x,6,math.max(6,size.X-58))
+	buttonY=math.clamp(y,6,math.max(6,size.Y-58))
 	opener.Position=UDim2.fromOffset(buttonX,buttonY)
 end
 local touch=Enum.UserInputType.Touch
@@ -193,18 +194,72 @@ opener.InputBegan:Connect(function(ev)
 	if ev.UserInputType~=touch and ev.UserInputType~=mouse then return end
 	drag={source=ev,mouse=ev.UserInputType==mouse,x=ev.Position.X,y=ev.Position.Y,bx=buttonX,by=buttonY}
 end)
+-- Prefer native touch inertia. If a control consumes the swipe without moving
+-- its parent, drive the same canvas from the original touch, never both.
+function glass.watch(control,frame)
+	control.InputBegan:Connect(function(ev)
+		if drag or not panel.Visible or (ev.UserInputType~=touch and ev.UserInputType~=mouse) then return end
+		glass.swipe=nil
+		drag={source=ev,x=ev.Position.X,y=ev.Position.Y,mouse=ev.UserInputType==mouse,
+			frame=frame,origin=frame and frame.CanvasPosition,header=not frame,
+			bx=glass.x or 0,by=glass.y or 0}
+	end)
+end
+function glass.scroll(frame,horizontal)
+	frame.ScrollingEnabled=true
+	frame.ClipsDescendants=true
+	frame.Active=true
+	glass.watch(frame,frame)
+	if horizontal then glass.horizontal=frame end
+end
+function glass.tap(button,fn)
+	button.Activated:Connect(function(ev)
+		if ev and ev==glass.swipe then return end
+		fn()
+	end)
+end
+function glass.moveMenu(x,y)
+	local screen=gui.AbsoluteSize
+	local left=math.max(0,(screen.X-glass.w)*.5-4)
+	local top=math.max(0,(screen.Y-glass.h)*.5-4)
+	glass.x=math.clamp(x,-left,left)
+	glass.y=math.clamp(y,-top,top+glass.h*.45)
+	panel.Position=UDim2.new(.5,glass.x,.5,glass.y)
+end
+function glass.pan(d,dx,dy)
+	local f=d.frame
+	local horizontal=f==glass.horizontal
+	local axis=horizontal and "X" or "Y"
+	local delta=horizontal and dx or dy
+	if not d.manual and math.abs(f.CanvasPosition[axis]-d.origin[axis])>1 then d.native=true end
+	if d.native then return end
+	local extent=math.max(0,f.AbsoluteCanvasSize[axis]-f.AbsoluteWindowSize[axis])
+	if extent==0 then return end
+	d.manual=true
+	local value=math.clamp(d.origin[axis]-delta,0,extent)
+	f.CanvasPosition=horizontal and Vector2.new(value,0) or Vector2.new(0,value)
+end
+glass.handle=rect(panel,"MenuHandle",0,0,130,60)
+glass.handle.Active=true
+glass.handle.ZIndex=4
+glass.watch(glass.handle)
 local moved=inputService.InputChanged:Connect(function(ev)
 	if not drag then return end
 	if ev~=drag.source and not (drag.mouse and ev.UserInputType==Enum.UserInputType.MouseMovement) then return end
 	local dx,dy=ev.Position.X-drag.x,ev.Position.Y-drag.y
 	if drag.dragged or dx*dx+dy*dy>=49 then
 		drag.dragged=true
-		dock(drag.bx+dx,drag.by+dy)
+		if drag.frame then
+			glass.swipe=drag.source
+			glass.pan(drag,dx,dy)
+		elseif drag.header then glass.moveMenu(drag.bx+dx,drag.by+dy)
+		else dock(drag.bx+dx,drag.by+dy) end
 	end
 end)
 local ended=inputService.InputEnded:Connect(function(ev)
 	if not drag or (ev~=drag.source and not (drag.mouse and ev.UserInputType==mouse)) then return end
 	local dx,dy=ev.Position.X-drag.x,ev.Position.Y-drag.y
+	if drag.frame or drag.header then drag=nil return end
 	local tap=not drag.dragged and dx*dx+dy*dy<49 and ev.UserInputState~=Enum.UserInputState.Cancel
 	drag=nil
 	if tap and gui.Enabled and opener.Visible then panel.Visible=true opener.Visible=false end
@@ -244,15 +299,14 @@ shop.groups={
 	{"Áo in","TShirt"}, {"Áo 2D","Shirt"}, {"Quần 2D","Pants"},
 	{"Mày, mi","EyebrowAccessory EyelashAccessory"}, {"Mặt 2D","Face"},
 	{"Động tác","IdleAnimation WalkAnimation RunAnimation JumpAnimation FallAnimation SwimAnimation ClimbAnimation"},
-	{"Cơ thể","Torso LeftArm RightArm LeftLeg RightLeg"}, {"Cả bộ",nil,"DynamicHeadAvatar"},
+	{"Cơ thể","Torso LeftArm RightArm LeftLeg RightLeg"}, {"Thân","Torso"},
 	{"Miễn phí"}, {"Mắt","EyeMakeup"}, {"Môi","LipMakeup"}, {"Nền mặt","FaceMakeup"},
 	{"Trang phục","Shirt Pants TShirt ShirtAccessory TShirtAccessory SweaterAccessory DressSkirtAccessory JacketAccessory PantsAccessory ShortsAccessory","Shoes"},
 	{"Phụ kiện","Hat HairAccessory FaceAccessory NeckAccessory ShoulderAccessory FrontAccessory BackAccessory WaistAccessory"},
 	{"Áo len","SweaterAccessory"},{"Áo khoác","JacketAccessory"},{"Quần đùi","ShortsAccessory"},
 	{"Áo thun 3D","TShirtAccessory"},{"Lông mày","EyebrowAccessory"},{"Lông mi","EyelashAccessory"},
 	{"Phụ kiện mặt","FaceAccessory"},{"Giày lẻ","LeftShoeAccessory RightShoeAccessory"},
-	{"Tay & chân","LeftArm RightArm LeftLeg RightLeg"},{"Thân","Torso"},
-	{"Dáng người",nil,"BodyParts DynamicHeadAvatar"}
+	{"Tay & chân","LeftArm RightArm LeftLeg RightLeg"}
 }
 shop.types={
 	Shirt={"shirt","Áo Classic","Shirt"}, Pants={"pants","Quần Classic","Pants"},
@@ -267,7 +321,7 @@ shop.types={
 	ShoulderAccessory={"shoulder","Vai",nil,"Shoulder"},FrontAccessory={"front","Trước",nil,"Front"},
 	BackAccessory={"back","Lưng",nil,"Back"}, WaistAccessory={"waist","Eo",nil,"Waist"},
 	EyebrowAccessory={"brow","Lông mày",nil,"Eyebrow"},EyelashAccessory={"lash","Lông mi",nil,"Eyelash"},
-	Shape={"shape","Dáng người"}, Shoes={"shoes","Giày"}, HeadPack={"head","Đầu động"},
+	Shoes={"shoes","Giày"}, HeadPack={"head","Đầu động"},
 	Animations={"motions","Gói chuyển động"}, EmoteAnimation={"emote","Emote"},
 	MoodAnimation={"mood","Biểu cảm","MoodAnimation"},
 	LeftShoeAccessory={"leftshoe","Giày trái",nil,"LeftShoe",7},
@@ -300,7 +354,7 @@ function shop.assetType(v)
 end
 shop.bundleTypes={"BodyParts","Animations","Shoes","DynamicHead","DynamicHeadAvatar"}
 shop.words={
-	{"dáng người",48,""},{"thân người",48,""},{"bộ đồ",2,""},{"bộ skin",2,""},{"skin",2,""},{"phụ kiện",37,""},{"trang phục",36,""},
+	{"dáng người",2,""},{"thân người",2,""},{"bộ đồ",2,""},{"bộ skin",2,""},{"skin",2,""},{"phụ kiện",37,""},{"trang phục",36,""},
 	{"hoodie",5,"hoodie"},{"hair",8,"hair"},{"pants",4,"pants"},{"shirt",3,"shirt"},
 	{"giày lẻ",45,""},{"áo sweater",38,"sweater"},{"áo hoodie",5,"hoodie"},
 	{"gói chuyển động",18,""},{"chuyển động",18,""},{"gói animation",18,""},{"animation",18,""},
@@ -347,7 +401,7 @@ end
 
 local wardrobe=rect(panel,"SkinStudio",0,0,730,420)
 local hero=rect(wardrobe,"Hero",14,60,200,306,ink,26)
-glass.panel(hero,.2)
+glass.panel(hero,.28)
 local heroImg=pic(hero,"HeroArt",4,20,192,160)
 shop.inspect=btn(hero,"Inspect3D",10,8,55,36,"3D",slate)
 shop.splitButton=btn(hero,"SplitBundle",100,121,76,36,"Tách bộ",slate)
@@ -418,8 +472,9 @@ local strip=ui("ScrollingFrame",closet,{Name="Categories",BackgroundTransparency
 	CanvasSize=UDim2.fromOffset(0,0),CanvasPosition=Vector2.new(0,0),Active=true,ClipsDescendants=true})
 do
 	local x=0
+	glass.scroll(strip,true)
 	shop.quick={}
-	for _,i in ipairs({1,2,48,36,37,8,18,19,20,21,32,3,4,5,6,7,9,10,16}) do
+	for _,i in ipairs({1,2,36,37,8,18,19,20,21,32,3,4,5,6,7,9,10,16}) do
 		local g=shop.groups[i]
 		local width=math.max(60,math.min(126,28+(utf8.len(g[1]) or 6)*7))
 		local b=btn(strip,"Group"..i,x,0,width,32,g[1],slate)
@@ -432,6 +487,7 @@ end
 local grid=ui("ScrollingFrame",closet,{Name="Results",BorderSizePixel=0,BackgroundTransparency=1,
 	ScrollingDirection=Enum.ScrollingDirection.Y,ScrollBarThickness=4,ScrollBarImageColor3=lilac,
 	CanvasSize=UDim2.fromOffset(0,0),CanvasPosition=Vector2.new(0,0),Active=true,ClipsDescendants=true})
+glass.scroll(grid)
 local more=btn(grid,"More",2,0,300,38,"Xem thêm",slate)
 local empty=text(closet,"Empty",4,46,290,120,"",14,muted)
 empty.TextWrapped=true
@@ -443,7 +499,7 @@ local draw
 for i=1,24 do
 	local b=btn(grid,"Item"..i,0,0,112,104,"",ink)
 	b.BackgroundColor3=slate
-	gradient(b,slate,rgb(236,236,238)).Rotation=85
+	gradient(b,slate,rgb(220,220,223)).Rotation=85
 	local art=pic(b,"Preview",0,0,78,70)
 	local label=text(b,"NameLabel",6,66,100,20,"",12)
 	local cost=text(b,"Price",6,85,100,16,"",11,mint)
@@ -460,7 +516,7 @@ local menu=rect(panel,"Sorting",0,0,730,454,bg,30)
 menu.Visible=false
 menu.ZIndex=7
 menu.Active=true
-glass.panel(menu,.04)
+glass.panel(menu,.09)
 do
 	local heading=text(menu,"SheetTitle",22,13,220,38,"Bộ lọc và danh mục",18)
 	local done=btn(menu,"Done",0,0,40,40,"")
@@ -469,11 +525,12 @@ do
 	local scroll=ui("ScrollingFrame",menu,{Name="Directory",Active=true,BackgroundTransparency=1,
 		BorderSizePixel=0,ScrollBarThickness=3,ScrollBarImageColor3=lilac,
 		ScrollingDirection=Enum.ScrollingDirection.Y,CanvasPosition=Vector2.new(0,0)})
+	glass.scroll(scroll)
 	local sections={
 		{"SẮP XẾP",{}},{"NGUỒN KẾT QUẢ",{}},
-		{"KHÁM PHÁ",{1,2,48,31,32,36,37}},{"ÁO QUẦN",{3,4,5,6,7,16,22,23,24,25,26,38,39,40,41}},
+		{"KHÁM PHÁ",{1,2,32,36,37}},{"ÁO QUẦN",{3,4,5,6,7,16,22,23,24,25,26,38,39,40,41}},
 		{"ĐẦU & KHUÔN MẶT",{8,10,17,20,21,27,28,33,34,35,42,43,44}},
-		{"PHỤ KIỆN",{9,11,12,13,14,15,45}},{"CHUYỂN ĐỘNG & CƠ THỂ",{18,19,29,30,46,47}}
+		{"PHỤ KIỆN",{9,11,12,13,14,15,45}},{"CHUYỂN ĐỘNG & CƠ THỂ",{18,19,29,30,46,31}}
 	}
 	for i,label in ipairs(sortLabels) do
 		filters[i]=btn(scroll,"Filter"..i,0,0,100,38,label,slate)
@@ -537,7 +594,7 @@ glass.control.Activated:Connect(function()
 	glass.mode=glass.mode%3+1
 	glass.apply(glass.mode==2 or (glass.mode==1 and glass.light))
 end)
-glass.surface(input,.21,false)
+glass.surface(input,.3,false)
 local static=btn(sys,"Static",0,0,190,42,"Dáng tĩnh")
 local photo=btn(sys,"Photo",0,0,200,42,"Ẩn menu để chụp ảnh",accent)
 local timer=btn(sys,"Timer",0,0,190,42,"Ẩn trong 10s")
@@ -586,6 +643,9 @@ local function fit()
 	panel.Size=UDim2.fromOffset(w,h)
 	wardrobe.Size=panel.Size
 	scale.Scale=math.min(1.25,math.max(.25,math.min((size.X-12)/w,(size.Y-12)/h)))
+	glass.w,glass.h=w*scale.Scale,h*scale.Scale
+	glass.moveMenu(0,0)
+	place(glass.handle,0,0,w-244,60)
 	place(hide,w-56,12,40,40)
 	place(settings,w-134,12,70,40)
 	place(graphics,w-240,12,98,40)
@@ -683,8 +743,10 @@ local function issue(step,err)
 	detail="["..step.."] "..tostring(err)
 	log.Text=detail
 	warn("Bhub "..detail)
-	if detail:find("Roblox chưa tải đúng",1,true) or detail:find("Gói thiếu dữ liệu",1,true) then
-		status("Thiếu phần thân · Giữ mẫu trước",true)
+	if detail:find("Mẫu R15 không có",1,true) then
+		status("Không dựng được mẫu R15 · Thử lại",true)
+	elseif detail:find("Không đọc được dữ liệu",1,true) then
+		status("Roblox chưa trả về bộ này · Thử lại",true)
 	else status(step.." · Xem lỗi ở Khác",true) end
 end
 log.Text=detail
@@ -759,7 +821,7 @@ draw=function()
 		if e then
 			place(c.button,2+((idx-1)%columns)*(cardW+8),2+math.floor((idx-1)/columns)*rowH,cardW,rowH-8)
 			c.edge.Enabled=selected.id==e.id
-			c.button.BackgroundTransparency=selected.id==e.id and .01 or .3
+			c.button.BackgroundTransparency=selected.id==e.id and .06 or .36
 			if c.id~=e.id then
 				c.id=e.id
 				c.pic.Image=thumbnail(e)
@@ -774,13 +836,17 @@ draw=function()
 	more.Visible=load and (#visible>0 or not busy) or false
 	more.Text=busy and "Đang tải…" or (failed and "Thử lại" or "Xem thêm")
 	place(more,2,rows==0 and 140 or rows*rowH+3,columns*(cardW+8)-8,38)
-	grid.CanvasSize=UDim2.fromOffset(0,rows*rowH+(more.Visible and 48 or 0))
+	local height=rows*rowH+(more.Visible and 48 or 0)
+	if shop.canvasHeight~=height then
+		shop.canvasHeight=height
+		grid.CanvasSize=UDim2.fromOffset(0,height)
+	end
 	empty.Visible=#visible==0
 	drawing=false
 end
 local function refresh()
 	glass.source.Text=tab=="catalog" and (shop.localResults and "DỰ PHÒNG" or "ROBLOX")
-		or (tab=="server" and "MÁY CHỦ" or "BHUB  11")
+		or (tab=="server" and "MÁY CHỦ" or "BHUB  12")
 	shop.splitButton.Visible=tab=="catalog" and (shop.split~=nil or type(selected.id)=="number" or selected.bundleId~=nil or selected.assetId~=nil)
 	shop.splitButton.Text=shop.split and "Trở lại" or (selected.assetId and "Tương tự" or "Tách bộ")
 	local noMatch=(tab=="server" or tab=="catalog") and #visible==0
@@ -799,7 +865,7 @@ local function refresh()
 	message.Size=UDim2.fromOffset(shop.panelWidth-(saveSet.Visible and 234 or 146),40)
 	caption.Text=on and "Đang mặc" or (selected.kind and shop.types[selected.kind][2] or
 		((selected.userId or selected.account) and "Người chơi" or "Bộ trang phục"))
-	wearButton.Text=loading and "Đang tải…" or (on and "Tháo" or (selected.userId and "Sao chép" or (selected.kind=="Shape" and "Đổi dáng" or selected.kind=="EmoteAnimation" and "Phát thử" or "Mặc ngay")))
+	wearButton.Text=loading and "Đang tải…" or (on and "Tháo" or (selected.userId and "Sao chép" or (selected.kind=="EmoteAnimation" and "Phát thử" or "Mặc ngay")))
 	wearButton.TextColor3=(loading or on) and ink or slate
 	wearButton.BackgroundColor3=loading and tile or (on and slate or accent)
 	draw()
@@ -821,7 +887,7 @@ for _,c in ipairs(cards) do
 	slot.button.InputBegan:Connect(function(event)
 		if event.UserInputType==touch or event.UserInputType==mouse then pressed=slot.entry end
 	end)
-	slot.button.Activated:Connect(function()
+	glass.tap(slot.button,function()
 		if not pressed or pressed==slot.entry then selectEntry(slot.entry) end
 		pressed=nil
 	end)
@@ -1013,7 +1079,6 @@ end
 -- A bundle may list both the original outfit and a head-only conversion.
 -- Reconcile limb IDs before the result becomes a wearable base.
 shop.bodyKeys={"Torso","LeftArm","RightArm","LeftLeg","RightLeg"}
-shop.bodyScales={"HeightScale","WidthScale","DepthScale","BodyTypeScale","ProportionScale"}
 function shop.hasBody(d)
 	for _,key in ipairs(shop.bodyKeys) do
 		if (d[key] or 0)>0 then return true end
@@ -1059,7 +1124,7 @@ function shop.readBody(entry)
 	end
 	local queried=false
 	if #candidates==0 then details() queried=true end
-	local index=1
+	local index,standard=1,nil
 	local function tryOutfits()
 		while index<=#candidates do
 			local n=candidates[index]
@@ -1072,9 +1137,10 @@ function shop.readBody(entry)
 						if (d[k] or 0)==0 and parts[k] then d[k]=parts[k] end
 					end
 					entry.outfit=n
+					if standard then standard:Destroy() end
 					return d
 				end
-				d:Destroy()
+				if not standard then standard=d else d:Destroy() end
 			end
 		end
 	end
@@ -1089,7 +1155,11 @@ function shop.readBody(entry)
 	end
 	d=tryOutfits()
 	if d then return d end
-	assert(shop.hasBody(parts),"Gói thiếu dữ liệu thân người. Hãy thử lại.")
+	if standard then
+		for _,k in ipairs(shop.bodyKeys) do if parts[k] then standard[k]=parts[k] end end
+		return standard
+	end
+	assert(next(parts),"Không đọc được dữ liệu bộ trang phục.")
 	d=Instance.new("HumanoidDescription")
 	local accessories={}
 	if parts.GraphicTShirt then d.GraphicTShirt=parts.GraphicTShirt end
@@ -1103,67 +1173,19 @@ function shop.readBody(entry)
 	if #accessories>0 then d:SetAccessories(accessories,true) end
 	return d
 end
-function shop.setShape(d,e)
-	if not e.shape then
-		local source=shop.readBody(e)
-		local shape={}
-		for _,k in ipairs(shop.bodyKeys) do shape[k]=source[k] or 0 end
-		for _,k in ipairs(shop.bodyScales) do shape[k]=source[k] end
-		source:Destroy()
-		e.shape=shape
-	end
-	for k,n in pairs(e.shape) do d[k]=n end
-end
--- A correct description can arrive before its body meshes. Warm only the
--- selected body, leaving the current look visible throughout the load.
-function shop.bodyReady(model,desc)
-	local ids,seen={},{}
-	for key,partName in pairs({Torso="UpperTorso",LeftArm="LeftUpperArm",RightArm="RightUpperArm",
-		LeftLeg="LeftUpperLeg",RightLeg="RightUpperLeg"}) do
-		if (desc[key] or 0)>0 then
-			local part=model:FindFirstChild(partName)
-			if not part then return false end
-			if part:IsA("MeshPart") then
-				local id=part.MeshId
-				if not id or id=="" then return false end
-				if not seen[id] then ids[#ids+1]=id seen[id]=true end
-			end
-		end
-	end
-	if #ids==0 then return true end
-	local failed=false
-	local ok=pcall(function()
-		game:GetService("ContentProvider"):PreloadAsync(ids,function(_,state)
-			if state==Enum.AssetFetchStatus.Failure or state==Enum.AssetFetchStatus.TimedOut then failed=true end
-		end)
-	end)
-	return not ok or not failed
-end
+-- A valid R15 model may have default limb IDs, remapped assets or pending
+-- textures. Only the physical structure is needed for the private preview.
 function shop.buildRig(desc,stale)
-	local expected=shop.hasBody(desc)
 	for attempt=1,2 do
 		local model=Players:CreateHumanoidModelFromDescriptionAsync(desc,Enum.HumanoidRigType.R15)
 		if stale() then model:Destroy() return nil end
-		local valid=true
-		if expected then
-			local h=model:FindFirstChildOfClass("Humanoid")
-			local ok,actual=pcall(function() return h:GetAppliedDescription() end)
-			if ok and actual then
-				for _,key in ipairs(shop.bodyKeys) do
-					if (desc[key] or 0)>0 and actual[key]~=desc[key] then valid=false end
-				end
-				actual:Destroy()
-			end
-			for _,part in ipairs({"UpperTorso","LowerTorso","LeftUpperArm","RightUpperArm","LeftUpperLeg","RightUpperLeg"}) do
-				if not model:FindFirstChild(part) then valid=false end
-			end
+		local trunk=model:FindFirstChild("UpperTorso") or model:FindFirstChild("LowerTorso") or model:FindFirstChild("Torso")
+		if trunk and trunk:IsA("BasePart") and model:FindFirstChildOfClass("Humanoid") then
+			return model
 		end
-		if valid and expected then valid=shop.bodyReady(model,desc) end
-		if valid and not stale() then return model end
 		model:Destroy()
-		if stale() then return nil end
 	end
-	error("Roblox chưa tải đúng thân và tay chân. Đã giữ mẫu trước.")
+	error("Mẫu R15 không có thân hoặc Humanoid.")
 end
 -- A player entry uses a different key space from marketplace bundle IDs.
 local function serverEntry(other)
@@ -1272,8 +1294,7 @@ end
 
 local function assemble(desc,items)
 	for _,e in ipairs(items) do
-		if e.kind=="Shape" then shop.setShape(desc,e)
-		elseif e.kind=="Animations" or e.kind=="HeadPack" then
+		if e.kind=="Animations" or e.kind=="HeadPack" then
 			if e.kind=="HeadPack" then desc.MoodAnimation=0 end
 			for k,v in pairs(shop.bundleFields(e)) do desc[k]=v end
 		end
@@ -1282,7 +1303,7 @@ local function assemble(desc,items)
 	local facial={}
 	for _,entry in ipairs(items) do
 		local t=shop.types[entry.kind]
-		if entry.kind=="Animations" or entry.kind=="HeadPack" or entry.kind=="Shape" then
+		if entry.kind=="Animations" or entry.kind=="HeadPack" then
 			if entry.kind=="HeadPack" then facial=entry.facial or {} end
 			-- Bundles go on first, so a specific walk overrides a pack in either order.
 		elseif entry.kind=="EmoteAnimation" then
@@ -1372,7 +1393,6 @@ local function buildLook(p,entry)
 		for _,old in ipairs(preview and preview.items or {}) do
 			if old.id==entry.id then remove=true
 			elseif shop.types[old.kind][1]~=slot
-				and not (slot=="shape" and table.find(shop.bodyKeys,old.kind))
 				and not (slot=="shoes" and (old.kind=="LeftShoeAccessory" or old.kind=="RightShoeAccessory"))
 				and not (old.kind=="Shoes" and (slot=="leftshoe" or slot=="rightshoe")) then
 				items[#items+1]=old
@@ -2245,7 +2265,7 @@ local function wear(entry)
 	if p.current and p.errors[p.current] then status("Chưa phát được động tác · Giữ dáng gốc",true) return end
 	if p.emote then action="Thử emote khi đứng yên" end
 	if entry.kind=="HeadPack" and shop.active(entry,p) then
-		status("Đã đổi đầu · Chọn Dáng người để đổi thân")
+		status("Đã đổi đầu · Chọn Bộ skin để đổi thân")
 		return
 	end
 	status(action.." · "..entry.title..((not p.native and (forceStatic or not p.dynamic)) and " · Dáng tĩnh" or ""))
@@ -2390,11 +2410,7 @@ local function addRows(rows,direct,destination,existing)
 		if id and id>0 and allowed then
 			if product=="Bundle" then
 				if body=="BodyParts" or body=="DynamicHeadAvatar" then
-					if shop.group==48 and not direct then
-						e={id="shape:"..id,bundleId=id,kind="Shape",bundled=parts}
-					else
-						e={id=id,bundled=parts}
-					end
+					e={id=id,bundled=parts}
 					for _,v in ipairs(parts or {}) do
 						if (v.Type or v.type)=="UserOutfit" then e.outfit=e.outfit or v.Id or v.id end
 					end
@@ -2501,7 +2517,7 @@ function shop.recommend()
 	render(list,true)
 	status(#list.." gợi ý từ Roblox")
 end
-shop.related.Activated:Connect(shop.recommend)
+glass.tap(shop.related,shop.recommend)
 -- Compact public metadata only. Decode bundle members only on the requested
 -- page. Meshes, clothes and animations still come from Roblox.
 shop.index=[==[
@@ -3745,22 +3761,22 @@ function shop.selectGroup(n)
 end
 for i,button in ipairs(shop.buttons) do
 	local n=i
-	button.Activated:Connect(function() shop.selectGroup(n) end)
-	if shop.quick[n] then shop.quick[n].Activated:Connect(function() shop.selectGroup(n) end) end
+	glass.tap(button,function() shop.selectGroup(n) end)
+	if shop.quick[n] then glass.tap(shop.quick[n],function() shop.selectGroup(n) end) end
 end
-shop.off.Activated:Connect(function()
+glass.tap(shop.off,function()
 	shop.includeOff=not shop.includeOff
 	shop.offlineMode=false
 	menu.Visible=false
 	reload(false)
 end)
-shop.localOnly.Activated:Connect(function()
+glass.tap(shop.localOnly,function()
 	shop.offlineMode=not shop.offlineMode
 	shop.includeOff=not shop.offlineMode
 	menu.Visible=false
 	reload(false)
 end)
-shop.reset.Activated:Connect(function()
+glass.tap(shop.reset,function()
 	shop.includeOff,shop.offlineMode=true,false
 	input.Text=""
 	category=1
@@ -3806,7 +3822,7 @@ show=function(nextTab)
 	shop.heroLayout()
 	saveSet.Visible=preview~=nil and not loading and wardrobe.Visible
 	message.Size=UDim2.fromOffset(shop.panelWidth-(saveSet.Visible and 234 or 146),40)
-	if not wardrobe.Visible then glass.source.Text="BHUB  11" return end
+	if not wardrobe.Visible then glass.source.Text="BHUB  12" return end
 	hero.Visible=true
 	local isServer=tab=="server"
 	playerSearch=isServer
@@ -3822,7 +3838,7 @@ show=function(nextTab)
 		render(results,false)
 		grid.CanvasPosition=Vector2.new(0,catalogScroll)
 		draw()
-		status("Chọn Bộ skin hoặc Dáng người để thay cơ thể.")
+		status("Chọn Bộ skin để đổi cả bộ.")
 	elseif tab=="picks" then
 		shop.collection()
 		status("Bộ đã lưu và đã mặc được giữ trong phiên này.")
@@ -3843,7 +3859,7 @@ end
 sortButton.Activated:Connect(function() menu.Visible=not menu.Visible end)
 for i,button in ipairs(filters) do
 	local n=i
-	button.Activated:Connect(function()
+	glass.tap(button,function()
 		menu.Visible=false
 		if tab~="catalog" then return end
 		category=n
@@ -3882,6 +3898,8 @@ grid:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
 	end
 end)
 local function fold()
+	drag=nil
+	glass.moveMenu(0,0)
 	shop.closeRoom()
 	menu.Visible=false
 	panel.Visible=false
@@ -3893,7 +3911,7 @@ browse.Activated:Connect(function() show("catalog") end)
 graphics.Activated:Connect(function() show(tab=="graphics" and previousTab or "graphics") end)
 settings.Activated:Connect(function() show(tab=="system" and previousTab or "system") end)
 search.Activated:Connect(doSearch)
-more.Activated:Connect(function() if failed and not pages then reload() else fetch(true) end end)
+glass.tap(more,function() if failed and not pages then reload() else fetch(true) end end)
 input.FocusLost:Connect(function(enter) if enter then doSearch() end end)
 undo.Activated:Connect(function() clearPreview() status("Đã về nhân vật gốc.") end)
 local duration=10
