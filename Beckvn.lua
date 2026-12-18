@@ -591,7 +591,12 @@ function glass.tint(holder,color)
 		if border then glass.paint(border,"Color",color) else glass.paint(part,"BackgroundColor3",color) end
 	end
 end
+glass.entries={}
+function glass.revealTarget(o)
+	glass.entries[o]={scale=ui("UIScale",o,{Name="RevealScale",Scale=1})}
+end
 function glass.depth(visible)
+	if glass.orbit then glass.orbit(not visible) end
 	for _,shadow in ipairs(glass.shadows) do shadow.Visible=visible and not glass.light end
 end
 function glass.apply(light)
@@ -2131,7 +2136,13 @@ function shop.fitAccessories(model)
 		end
 	end
 	for _,joint in ipairs(model:GetDescendants()) do
-		if joint:IsA("JointInstance") or joint:IsA("WeldConstraint") then
+		if joint:IsA("RigidConstraint") then
+			local a,b=joint.Attachment0,joint.Attachment1
+			if a and b and a.Parent and b.Parent then
+				if a.Parent.Parent~=model then a,b=b,a end
+				if a.Parent.Parent==model and b.Parent.Parent~=model then rigid[b.Parent]=true end
+			end
+		elseif joint:IsA("JointInstance") or joint:IsA("WeldConstraint") then
 			local body,h=joint.Part0,joint.Part1
 			if body and h then
 				if body.Parent~=model then body,h=h,body end
@@ -2151,10 +2162,22 @@ function shop.fitAccessories(model)
 	for _,accessory in ipairs(model:GetChildren()) do
 		if accessory:IsA("Accessory") then
 			local h=accessory:FindFirstChild("Handle")
-			if h and h:IsA("BasePart") and not rigid[h] and not h:FindFirstChildOfClass("WrapLayer") then
+			if h and h:IsA("BasePart") and h:FindFirstChildOfClass("WrapLayer") then
+				-- Keep generated cages and their sockets in both portrait and scene
+				-- clones. This model has never been parented to the game.
+				model.Archivable=true
+				accessory.Archivable=true
+				h.Archivable=true
+				for _,v in ipairs(h:GetChildren()) do
+					if v:IsA("WrapLayer") or v:IsA("Attachment") then v.Archivable=true end
+				end
+			end
+			if h and h:IsA("BasePart") and not rigid[h] then
+				-- WrapLayer handles also need the authored socket. The cage alone
+				-- cannot move a free handle when the torso changes pose.
 				for _,a in ipairs(h:GetChildren()) do
 					local mount=sockets[a.Name]
-					if mount and a:IsA("Attachment") then
+					if mount and a:IsA("Attachment") and not a:IsA("Bone") then
 						h.CFrame=mount.Parent.CFrame*mount.CFrame*a.CFrame:Inverse()
 						local weld=Instance.new("Weld")
 						weld.Name="AccessoryWeld"
@@ -2894,6 +2917,7 @@ end
 do
 	local room=rect(panel,"Studio3D",0,0,730,454,bg,30)
 	glass.panel(room,0)
+	glass.revealTarget(room)
 	room.Active=true
 	room.Visible=false
 	room.ZIndex=10
@@ -3079,6 +3103,7 @@ do
 		shop.inspecting=true
 		menu.Visible=false
 		room.Visible=true
+		if not keep and glass.enter then glass.enter(room,.984) end
 		tryItem.Visible=target~=nil and not shop.active(target,preview)
 		apply.Visible=false
 		shop.compare.Visible=preview~=nil or trying
@@ -3254,6 +3279,7 @@ function shop.warmImages(p)
 end
 -- The pose driver stays in WorldModel. Only inert geometry enters the camera's scene.
 function shop.makeScene(p)
+	assert(p.model~=p.char and p.model~=player.Character,"Expected isolated rig")
 	assert(p.model.Archivable~=false and p.model.Clone,"Preview cannot be copied")
 	local bones={}
 	for i,v in ipairs(p.parts) do v:SetAttribute("BhubPart",i) end
@@ -3276,10 +3302,13 @@ function shop.makeScene(p)
 	rig.AutoRotate=false
 	rig.AutomaticScalingEnabled=false
 	rig.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
-	-- Only the isolated WorldModel drives the pose. Remove every link from
-	-- the display model before parenting it, even links disabled on import.
+	-- Preserve the rig hierarchy used for binding layered meshes, without
+	-- enabling any mechanical link. All motion still comes from the driver.
 	for _,v in ipairs(copy:GetDescendants()) do
-		if v:IsA("JointInstance") or v:IsA("WeldConstraint") or v:IsA("Constraint")
+		if p.layered and (v:IsA("Motor6D") or v:IsA("Weld")) and v.Part0 and v.Part1
+			and v.Part0:IsDescendantOf(copy) and v.Part1:IsDescendantOf(copy) then
+			v.Enabled=false
+		elseif v:IsA("JointInstance") or v:IsA("WeldConstraint") or v:IsA("Constraint")
 			or v:IsA("BodyMover") or v:IsA("ControllerManager") or v:IsA("BaseScript")
 			or v:IsA("Animator") or v:IsA("LuaSourceContainer") or v:IsA("Sound")
 			or v:IsA("ProximityPrompt") or v:IsA("ClickDetector") or v:IsA("LayerCollector")
@@ -3346,6 +3375,8 @@ function shop.makeScene(p)
 			for i,v in ipairs(targets) do
 				assert(v:IsDescendantOf(copy) and v.Anchored and not v.CanCollide and not v.CanTouch and not v.CanQuery,
 					"Invalid visual part")
+				-- Camera occlusion scripts may have faded a stationary display part.
+				if v.LocalTransparencyModifier~=0 then v.LocalTransparencyModifier=0 end
 				local cf=p.parts[i].CFrame+origin
 				if previous[i]~=cf then
 					v.CFrame=cf
@@ -3429,6 +3460,7 @@ local function prepare(p)
 			o.CanTouch=false
 			o.CanQuery=false
 			o.CastShadow=false
+			o.LocalTransparencyModifier=0
 			p.parts[#p.parts+1]=o
 		elseif o:IsA("BaseScript") or (o:IsA("Animator") and not p.animator) then
 			o:Destroy()
@@ -3480,7 +3512,12 @@ local function prepare(p)
 		indices[part]=i
 		offsets[i]=anchor.CFrame:ToObjectSpace(part.CFrame)
 	end
-	local mechanics={}
+	local mechanics,mounted={},{}
+	local function follow(body,h,relative)
+		if mounted[h] then return end
+		mounted[h]=true
+		followers[#followers+1]={indices[body],indices[h],relative}
+	end
 	for _,joint in ipairs(model:GetDescendants()) do
 		if joint:IsA("JointInstance") or joint:IsA("WeldConstraint") then
 			local a,b=joint.Part0,joint.Part1
@@ -3492,16 +3529,41 @@ local function prepare(p)
 						if a==joint.Part0 then rel=joint.C0*joint.C1:Inverse()
 						else rel=joint.C1*joint.C0:Inverse() end
 					end
-					followers[#followers+1]={indices[a],indices[b],rel}
+					follow(a,b,rel)
 				end
 			end
 			if joint.Enabled then mechanics[#mechanics+1]=joint end
 			joint.Enabled=false
 		elseif joint:IsA("Constraint") then
+			if joint:IsA("RigidConstraint") then
+				local a,b=joint.Attachment0,joint.Attachment1
+				if a and b and indices[a.Parent] and indices[b.Parent] then
+					if a.Parent.Parent~=model then a,b=b,a end
+					if a.Parent.Parent==model and b.Parent.Parent~=model then
+						follow(a.Parent,b.Parent,a.CFrame*b.CFrame:Inverse())
+					end
+				end
+			end
 			if joint.Enabled then mechanics[#mechanics+1]=joint end
 			joint.Enabled=false
 		elseif joint:IsA("BodyMover") then
 			joint:Destroy()
+		end
+	end
+	-- Some catalog meshes arrive before their AccessoryWeld. Keep the
+	-- imported offset in body space if the asset supplies no socket at all.
+	for _,h in ipairs(p.parts) do
+		local acc=h.Parent
+		if acc and acc:IsA("Accessory") and h:FindFirstChildOfClass("WrapLayer") then
+			p.layered=true
+			if not mounted[h] then
+				local kind=tostring(acc.AccessoryType):match("(%w+)$")
+				local mount=({Sweater="UpperTorso",Jacket="UpperTorso",Shirt="UpperTorso",TShirt="UpperTorso",
+					Pants="LowerTorso",Shorts="LowerTorso",DressSkirt="LowerTorso",LeftShoe="LeftFoot",
+					RightShoe="RightFoot",Hair="Head"})[kind]
+				local body=mount and (model:FindFirstChild(mount) or model:FindFirstChild("Torso"))
+				if indices[body] then follow(body,h,body.CFrame:ToObjectSpace(h.CFrame)) end
+			end
 		end
 	end
 	for _,pair in ipairs(links) do
@@ -3529,7 +3591,23 @@ local function prepare(p)
 	-- The preview and camera share the same local origin to avoid large world coordinates.
 	local tooNear=false
 	local accepted,elapsed,samples=nil,0,0
-	local function obscured(origin,delta,owner)
+	-- A character at contact distance can fill every limb ray at once.
+	-- Ignore just that rig for camera rays, then keep looking for solid geometry.
+	local function touchingActor(obj)
+		local actor=obj:FindFirstAncestorOfClass("Model")
+		while actor do
+			if actor:FindFirstChildOfClass("Humanoid") then
+				local other=rootOf(actor)
+				if other and other.Position and other.Size then
+					local reach=math.clamp((root.Size.X+other.Size.X)*.85,2,7)
+					if (other.Position-root.Position).Magnitude<=reach then return actor end
+				end
+				return nil
+			end
+			actor=actor:FindFirstAncestorOfClass("Model")
+		end
+	end
+	local function obscured(origin,delta,owner,cameraRay)
 		local skip
 		local blocker
 		for _=1,5 do
@@ -3538,11 +3616,14 @@ local function prepare(p)
 			if not obj or obj==owner then break end
 			if not obj:IsA("BasePart") then blocker=obj break end
 			local opacity=(1-obj.Transparency)*(1-(obj.LocalTransparencyModifier or 0))
-			local glassPane=Enum.Material and obj.Material==Enum.Material.Glass and opacity<.95
-			if opacity>.15 and not glassPane then blocker=obj break end
-			-- Look past a clear pane but still respect any opaque wall behind it.
+			local glassPane=Enum.Material and obj.Material==Enum.Material.Glass and opacity<1
+			-- Doors also use tinted plastic and meshes. Keep lighting probes separate.
+			local clear=glassPane or opacity<=(cameraRay and .8 or .15)
+			local omit
+			if clear then omit=obj elseif cameraRay then omit=touchingActor(obj) end
+			if not omit then blocker=obj break end
 			skip=skip or {char,p.sceneCamera}
-			skip[#skip+1]=obj
+			skip[#skip+1]=omit
 			ray.FilterDescendantsInstances=skip
 		end
 		if skip then ray.FilterDescendantsInstances={char,p.sceneCamera} end
@@ -3605,8 +3686,8 @@ local function prepare(p)
 				hidden[part]=part.LocalTransparencyModifier
 				part.LocalTransparencyModifier=1
 			end
-		elseif hidden[part]~=nil then
-			part.LocalTransparencyModifier=hidden[part]
+		elseif hidden[part]~=nil or part.LocalTransparencyModifier~=0 then
+			part.LocalTransparencyModifier=0
 			hidden[part]=nil
 		end
 	end
@@ -3619,11 +3700,11 @@ local function prepare(p)
 			local probe=probes[cursor]
 			cursor=cursor%#probes+1
 			local part=probe.part
-			local blocked=obscured(origin,delta+part.Position)
+			local blocked=obscured(origin,delta+part.Position,nil,true)
 			if blocked then
 				probe.clear=0
 				coverPart(part,true)
-			elseif hidden[part] then
+			elseif hidden[part] or part.LocalTransparencyModifier~=0 then
 				probe.clear=(probe.clear or 0)+1
 				if probe.clear>=2 then coverPart(part,false) end
 			end
@@ -3643,7 +3724,13 @@ local function prepare(p)
 		local camCF=camera:GetRenderCFrame()
 		local headDelta=head.Position-camCF.Position
 		local proximity=math.clamp(head.Size.Y,.15,1.65)
-		tooNear=headDelta.Magnitude<proximity*(tooNear and 1.35 or .8)
+		-- Camera collision at a doorway can push the lens close to the head
+		-- while focus is still in third person. Only hide inside the head
+		-- or when the camera is actually zoomed in to first person.
+		local zoom=camera.Focus and (camera.Focus.Position-camCF.Position).Magnitude
+		local limit=proximity*(tooNear and 1.35 or .8)
+		if zoom and zoom>1 then limit=proximity*(tooNear and .62 or .5) end
+		tooNear=headDelta.Magnitude<limit
 		if p.present then return not tooNear end
 		local point=camera:WorldToViewportPoint(root.Position)
 		if tooNear or point.Z<=0 then
@@ -3651,8 +3738,8 @@ local function prepare(p)
 			return false
 		end
 		local torsoDelta=root.Position-camCF.Position
-		local torsoBlocked,hit=obscured(camCF.Position,torsoDelta)
-		local clear=not (torsoBlocked and obscured(camCF.Position,headDelta))
+		local torsoBlocked,hit=obscured(camCF.Position,torsoDelta,nil,true)
+		local clear=not (torsoBlocked and obscured(camCF.Position,headDelta,nil,true))
 		-- Keep the real rig masked behind a passing character. Limb probes
 		-- still hide the copy wherever the other character is closer.
 		if not clear and hit then
@@ -3753,6 +3840,7 @@ local function prepare(p)
 	if not ready then
 		shop.dropScene(p)
 		p.fallback=tostring(why)
+		if p.layered then p.retries=1 p.retryIn=.35 end
 	end
 	shop.mount(p,view,"DisplayWorld")
 	shop.warmImages(p)
@@ -5621,6 +5709,7 @@ show=function(nextTab)
 	extras.Visible=not wardrobe.Visible
 	sys.Visible=tab=="system"
 	gfx.Visible=tab=="graphics"
+	if extras.Visible and glass.enter then glass.enter(extras,.983) end
 	glass.say(section,sys.Visible and "Chụp ảnh & cài đặt" or "Giảm lag")
 	highlight(settings,sys.Visible)
 	highlight(graphics,gfx.Visible)
@@ -5680,7 +5769,11 @@ shop.blankAction.Activated:Connect(function()
 	elseif tab=="server" and input.Text~="" then shop.clearWord()
 	else show("catalog") end
 end)
-sortButton.Activated:Connect(function() shop.hideSuggestions() menu.Visible=not menu.Visible end)
+sortButton.Activated:Connect(function()
+	shop.hideSuggestions()
+	menu.Visible=not menu.Visible
+	if menu.Visible and glass.enter then glass.enter(menu,.982) end
+end)
 for i,button in ipairs(filters) do
 	local n=i
 	glass.tap(button,function()
@@ -5757,9 +5850,13 @@ timer.Activated:Connect(function()
 end)
 photo.Activated:Connect(function()
 	if closing then return end
-	fold()
 	gui.Enabled=false
-	task.delay(duration,function() if not closing then gui.Enabled=true end end)
+	fold()
+	task.delay(duration,function()
+		if closing then return end
+		gui.Enabled=true
+		if glass.orbit then glass.orbit(opener.Visible) end
+	end)
 end)
 local respawn=player.CharacterRemoving:Connect(function()
 	local old=resumeLook
@@ -6200,6 +6297,7 @@ function shop.mountMenus()
 	shade.ZIndex=14
 	local function sheet(name,titleText)
 		local card=rect(shade,name,0,0,354,330,slate,26)
+		glass.revealTarget(card)
 		glass.panel(card,0)
 		card.Position=UDim2.new(.5,-177,.5,-165)
 		card.Visible=false
@@ -6262,6 +6360,7 @@ function shop.mountMenus()
 		shop.dismiss()
 		card.Visible=true
 		shade.Visible=true
+		if glass.enter then glass.enter(card,.958) end
 	end
 	local naming=sheet("SaveLook","Đặt tên bộ đồ")
 	local outfitName=ui("TextBox",naming,{Name="OutfitName",Text="",ClearTextOnFocus=false,Font=Enum.Font.Gotham,
@@ -6564,6 +6663,53 @@ function shop.mountMotion()
 		animation:Play()
 		return animation
 	end
+	-- A fine reflected edge and a wider, softer rim. Only the gradient
+	-- rotates, so the BX mark and its drag target always stay still.
+	local function ring(owner,name,diameter)
+		local function edge(label,d,w,alpha)
+			local frame=ui("Frame",owner,{Name=label,AnchorPoint=Vector2.new(.5,.5),
+				Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(d,d),BackgroundTransparency=1,
+				BorderSizePixel=0,Active=false,Interactable=false,Selectable=false},d/2)
+			local line=ui("UIStroke",frame,{Name="Silver",Thickness=w,Transparency=alpha,
+				ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+			line.Color=glass.white
+			return line
+		end
+		local halo=edge(name.."Halo",diameter+2,3,.83)
+		halo.Color=rgb(248,234,205)
+		local line=edge(name,diameter,1.55,.04)
+		local arc=ui("UIGradient",line,{Name=name.."Light",Rotation=0})
+		arc.Color=ColorSequence.new({
+			ColorSequenceKeypoint.new(0,glass.white),ColorSequenceKeypoint.new(.08,rgb(254,231,186)),
+			ColorSequenceKeypoint.new(.34,rgb(136,139,156)),ColorSequenceKeypoint.new(.65,rgb(172,174,189)),
+			ColorSequenceKeypoint.new(.92,rgb(224,229,250)),ColorSequenceKeypoint.new(1,glass.white)})
+		arc.Transparency=NumberSequence.new({
+			NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.12,.08),
+			NumberSequenceKeypoint.new(.35,.58),NumberSequenceKeypoint.new(.7,.66),
+			NumberSequenceKeypoint.new(.94,.16),NumberSequenceKeypoint.new(1,0)})
+		return arc,halo
+	end
+	local orbit,halo=ring(opener,"BXOrbit",56)
+	local spin
+	function glass.orbit(visible)
+		halo.Enabled=not glass.light
+		if not visible or not gui.Enabled or closing or glass.light or not TweenInfo then
+			if spin then spin:Cancel() spin=nil end
+			orbit.Rotation=0
+		elseif not spin then
+			spin=game:GetService("TweenService"):Create(orbit,
+				TweenInfo.new(6.8,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,-1,false),{Rotation=360})
+			spin:Play()
+		end
+	end
+	for _,o in ipairs({shop.tick,extras,menu,table.unpack(shop.navIcon)}) do glass.revealTarget(o) end
+	function glass.enter(o,from)
+		local state=glass.entries[o]
+		if state.motion then state.motion:Cancel() state.motion=nil end
+		if glass.light or not TweenInfo then state.scale.Scale=1 return end
+		state.scale.Scale=from
+		state.motion=tween(state.scale,.26,{Scale=1})
+	end
 	local function press(b)
 		local k=ui("UIScale",b,{Name="TouchScale",Scale=1})
 		local effect
@@ -6576,7 +6722,12 @@ function shop.mountMotion()
 		end)
 	end
 	for _,b in ipairs({wearButton,shuffle,saveSet,favorite,search,glass.quickLang,glass.quickTheme,settings,graphics,shop.inspect,undo,shop.worn}) do press(b) end
-	for _,card in ipairs(cards) do press(card.button) end
+	for _,card in ipairs(cards) do
+		press(card.button)
+		card.button.Activated:Connect(function()
+			if shop.tick.Visible then glass.enter(shop.tick,.72) end
+		end)
+	end
 	local sheen,refraction,reflection
 	function glass.shimmer(opening)
 		if refraction then refraction:Cancel() refraction=nil end
@@ -6603,7 +6754,13 @@ function shop.mountMotion()
 		glass.glint.Offset=Vector2.new(-.36,0)
 		sheen=tween(glass.glint,glass.ultra and .52 or .32,{Rotation=83,Offset=Vector2.new(0,0)})
 	end
-	for _,b in ipairs(nav) do b.AutoButtonColor=false b.Activated:Connect(glass.shimmer) end
+	for i,b in ipairs(nav) do
+		b.AutoButtonColor=false
+		b.Activated:Connect(function()
+			glass.enter(shop.navIcon[i],.86)
+			glass.shimmer()
+		end)
+	end
 	function glass.reopen()
 		if glass.light then return end
 		glass.shimmer(true)
@@ -6617,9 +6774,11 @@ function shop.mountMotion()
 	local splash=ui("CanvasGroup",panel,{Name="Welcome",BackgroundColor3=slate,BackgroundTransparency=0,
 		BorderSizePixel=0,Size=UDim2.fromScale(1,1),Active=true,ZIndex=25,GroupTransparency=0},30)
 	local badge=ui("CanvasGroup",splash,{Name="StudioSeal",BackgroundTransparency=1,
-		Size=UDim2.fromOffset(130,100),AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,.5,-21),GroupTransparency=1})
-	local rise=ui("UIScale",badge,{Name="IntroScale",Scale=.94})
-	glass.bx(badge,130,100,true)
+		Size=UDim2.fromOffset(130,120),AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,.5,-18),GroupTransparency=1})
+	local rise=ui("UIScale",badge,{Name="IntroScale",Scale=.82})
+	local light=ring(badge,"IntroRing",98)
+	local mark=rect(badge,"IntroMark",21,27,88,66)
+	glass.bx(mark,88,66,true)
 	glass.inkLogo()
 	local heading=text(splash,"BrandTitle",0,0,282,32,"Avatar Studio",23)
 	local tag=text(splash,"IntroText",0,0,282,22,"by beck",13,muted)
@@ -6641,17 +6800,24 @@ function shop.mountMotion()
 	splash.InputBegan:Connect(function(e)
 		if e.UserInputType==touch or e.UserInputType==mouse then finish() end
 	end)
-	tween(badge,.34,{GroupTransparency=0,Position=UDim2.new(.5,0,.5,-28)})
-	tween(rise,.46,{Scale=1})
+	light.Rotation=-138
+	tween(light,.82,{Rotation=38})
+	tween(badge,.36,{GroupTransparency=0,Position=UDim2.new(.5,0,.5,-32)})
+	tween(rise,.52,{Scale=1})
 	task.delay(.10,function()
 		if done or closing then return end
 		tween(heading,.31,{TextTransparency=0,Position=UDim2.new(.5,-141,.5,26)})
-		tween(tag,.36,{TextTransparency=0,Position=UDim2.new(.5,-141,.5,56)})
 	end)
-	task.delay(.57,function()
-		if not closing and not done then tween(splash,.25,{GroupTransparency=1}) end
+	task.delay(.18,function()
+		if not done and not closing then tween(tag,.34,{TextTransparency=0,Position=UDim2.new(.5,-141,.5,56)}) end
 	end)
-	task.delay(.84,finish)
+	task.delay(.62,function()
+		if closing or done then return end
+		tween(rise,.27,{Scale=1.045})
+		tween(splash,.29,{GroupTransparency=1})
+		if panel.Visible then glass.reopen() end
+	end)
+	task.delay(.93,finish)
 end
 shop.mountMotion()
 
@@ -6779,6 +6945,7 @@ local function configureGraphics()
 			if state.move then state.move:Cancel() end
 		end
 		finished,closing=true,true
+		if glass.orbit then glass.orbit(false) end
 		shop.suspend()
 		worker:Disconnect()
 		moved:Disconnect()
@@ -6852,6 +7019,7 @@ local function configureGraphics()
 	close.Activated:Connect(function()
 		if closing then return end
 		closing=true
+		if glass.orbit then glass.orbit(false) end
 		gui.Enabled=false
 		clearPreview()
 		stop()
