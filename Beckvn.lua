@@ -2224,6 +2224,16 @@ function shop.playMotion(p,key,dt)
 	return false
 end
 
+function shop.releaseClassic(p)
+	for _,v in ipairs(p.clothing or {}) do
+		pcall(function()
+			if v.obj.Parent==v.owner and v.obj[v.key]==v.url then
+				if v.created then v.obj:Destroy() else v.obj[v.key]=v.old end
+			end
+		end)
+	end
+	p.clothing=nil
+end
 local function dispose(p)
 	if not p then return end
 	shop.releaseFit(p)
@@ -2236,13 +2246,7 @@ local function dispose(p)
 			if part.LocalTransparencyModifier==1 then part.LocalTransparencyModifier=old end
 		end)
 	end
-	for _,v in ipairs(p.clothing or {}) do
-		pcall(function()
-			if v.obj.Parent==v.owner and v.obj[v.key]==v.url then
-				if v.created then v.obj:Destroy() else v.obj[v.key]=v.old end
-			end
-		end)
-	end
+	shop.releaseClassic(p)
 	if p.base then p.base:Destroy() end
 	if p.resolved then p.resolved:Destroy() end
 	if p.portrait then p.portrait:Destroy() end
@@ -3048,7 +3052,7 @@ local function dressClassic(p)
 	p.rig="Classic"
 end
 
--- Compatible rigs can wear rigid accessories and classic layers locally.
+-- Use the live rig for matching bodies, accessories and layered clothing.
 -- Preserve the game rig, joint hierarchy and body dimensions during local mesh changes.
 function shop.releaseFit(p)
 	if not p.fit then return end
@@ -3078,24 +3082,20 @@ function shop.fitOnCharacter(p)
 	local donor=model:FindFirstChildOfClass("Humanoid")
 	if not hum or not donor or hum.RigType~=donor.RigType or not hum.AddAccessory then return false end
 	local pairsOfParts={}
+	local bodyMeshes={}
 	local accessories={}
 	for _,part in ipairs(model:GetChildren()) do
 		if part:IsA("Accessory") then
-			local handle=part:FindFirstChild("Handle")
-			if not handle or not handle:IsA("BasePart") or not handle:FindFirstChildOfClass("Attachment")
-				or handle:FindFirstChildOfClass("WrapLayer") then return false end
 			table.insert(accessories,part)
-		elseif part:IsA("CharacterMesh") then return false
+		elseif part:IsA("CharacterMesh") then table.insert(bodyMeshes,part)
 		elseif part:IsA("BasePart") and part.Name~="HumanoidRootPart" then
 			local live=char:FindFirstChild(part.Name)
 			if not live or live.ClassName~=part.ClassName then return false end
 			if not part:IsA("MeshPart") and (live.Size-part.Size).Magnitude>.025 then return false end
-			local a,b=live:FindFirstChildOfClass("SpecialMesh"),part:FindFirstChildOfClass("SpecialMesh")
-			if (a~=nil)~=(b~=nil) or (a and (a.MeshId~=b.MeshId or a.Scale~=b.Scale)) then return false end
 			table.insert(pairsOfParts,{live,part})
 		end
 	end
-	if #pairsOfParts<6 or char:FindFirstChildOfClass("CharacterMesh") then return false end
+	if #pairsOfParts<6 then return false end
 	p.fit={}
 	local function keep(object)
 		table.insert(p.fit,{object=object})
@@ -3107,12 +3107,19 @@ function shop.fitOnCharacter(p)
 		object[field]=value
 	end
 	for _,piece in ipairs(char:GetChildren()) do
-		if piece:IsA("Accessory") then
+		if piece:IsA("CharacterMesh") then
+			set(piece,"Parent",nil)
+		elseif piece:IsA("Accessory") then
 			for _,part in ipairs(piece:GetDescendants()) do
-				if part:IsA("WrapLayer") then error("Layered outfit") end
+				if part:IsA("WrapLayer") then set(part,"Enabled",false) end
 				if part:IsA("BasePart") or part:IsA("Decal") then set(part,"Transparency",1) end
 			end
 		end
+	end
+	for _,src in ipairs(bodyMeshes) do
+		local copy=keep(assert(src:Clone()))
+		copy:ClearAllChildren()
+		copy.Parent=char
 	end
 	for _,pair in ipairs(pairsOfParts) do
 		local body,source=pair[1],pair[2]
@@ -3141,9 +3148,11 @@ function shop.fitOnCharacter(p)
 		if body:IsA("MeshPart") then set(body,"TextureID",source.TextureID) end
 		local mesh=body:FindFirstChildOfClass("SpecialMesh")
 		local other=source:FindFirstChildOfClass("SpecialMesh")
-		if mesh and other then
-			set(mesh,"TextureId",other.TextureId)
-			set(mesh,"VertexColor",other.VertexColor)
+		if mesh then set(mesh,"Parent",nil) end
+		if other then
+			local copy=keep(assert(other:Clone()))
+			copy:ClearAllChildren()
+			copy.Parent=body
 		end
 		if body.Name=="Head" then
 			local face=body:FindFirstChildOfClass("Decal")
@@ -3168,9 +3177,11 @@ function shop.fitOnCharacter(p)
 		end
 		if live then set(live,spec[2],source and source[spec[2]] or "") end
 	end
-	for _,source in ipairs(accessories) do
+	-- Only weld an unconnected, massless handle to a body part. Never reposition a live limb.
+	local function mount(source)
 		local item=keep(assert(source:Clone()))
 		local handle=item:FindFirstChild("Handle")
+		assert(handle and handle:IsA("BasePart"),"Missing handle")
 		for _,v in ipairs(item:GetDescendants()) do
 			if v:IsA("BasePart") and v~=handle then error("Multipart accessory") end
 			if v:IsA("JointInstance") or v:IsA("Constraint") or v:IsA("WeldConstraint") or v:IsA("BodyMover")
@@ -3183,20 +3194,57 @@ function shop.fitOnCharacter(p)
 		handle.CanQuery=false
 		handle.Massless=true
 		handle.Anchored=false
-		hum:AddAccessory(item)
-		local weld=handle:FindFirstChild("AccessoryWeld")
-		local body=weld and (weld.Part0==handle and weld.Part1 or weld.Part0)
-		assert(body and body.Parent==char and item.Parent==char,"Missing socket")
-		-- Only adjust a newly created accessory weld, never a body motor.
-		local original=source:FindFirstChild("Handle"):FindFirstChild("AccessoryWeld")
-		if original and original:IsA("Weld") and weld:IsA("Weld") then
-			local front=original.Part0==source:FindFirstChild("Handle")
-			local base=front and original.Part1 or original.Part0
-			if base and base.Name==body.Name then
-				local a,b=original.C0,original.C1
-				if front~=(weld.Part0==handle) then a,b=b,a end
-				weld.C0,weld.C1=a,b
+		local from=source:FindFirstChild("Handle")
+		local authored=from:FindFirstChild("AccessoryWeld")
+		local target,c0,c1
+		if authored and authored:IsA("Weld") then
+			local first=authored.Part0==from
+			local anchor=first and authored.Part1 or authored.Part0
+			if (first or authored.Part1==from) and anchor and anchor.Parent==model then
+				local part=char:FindFirstChild(anchor.Name)
+				if part and part:IsA("BasePart") and part.Parent==char and part.Name~="HumanoidRootPart" then
+					target=part
+					c0=first and authored.C1 or authored.C0
+					c1=first and authored.C0 or authored.C1
+				end
 			end
+		end
+		if not target then
+			for _,pin in ipairs(handle:GetChildren()) do
+				if pin.ClassName=="Attachment" then
+					for _,pair in ipairs(pairsOfParts) do
+						local point=pair[1]:FindFirstChild(pin.Name)
+						if point and point:IsA("Attachment") and point.CFrame and pin.CFrame then
+							target,c0,c1=pair[1],point.CFrame,pin.CFrame
+							break
+						end
+					end
+					if target then break end
+				end
+			end
+		end
+		if target then
+			handle.CFrame=target.CFrame*c0*c1:Inverse()
+			local link=Instance.new("Weld")
+			link.Name="AccessoryWeld"
+			link.C0,link.C1=c0,c1
+			link.Part0,link.Part1=target,handle
+			link.Parent=handle
+			item.Parent=char
+		else
+			hum:AddAccessory(item)
+			local weld=handle:FindFirstChild("AccessoryWeld")
+			local body=weld and (weld.Part0==handle and weld.Part1 or weld.Part1==handle and weld.Part0)
+			assert(body and body.Parent==char and item.Parent==char,"Missing socket")
+		end
+	end
+	p.skipped=0
+	for _,source in ipairs(accessories) do
+		local start=#p.fit
+		local ok=pcall(mount,source)
+		if not ok then
+			while #p.fit>start do table.remove(p.fit).object:Destroy() end
+			p.skipped=p.skipped+1
 		end
 	end
 	return true
@@ -4747,11 +4795,14 @@ local function wear(entry)
 	if p.localBody then
 		local previous=preview
 		local fitted=previous and previous.fit
+		local dressed=previous and previous.clothing
+		if dressed then shop.releaseClassic(previous) end
 		if fitted then shop.releaseFit(previous) end
 		local okFit,success=pcall(shop.fitOnCharacter,p)
 		if okFit and success then
 			p.native=true
 			p.rig="Local"
+			if p.skipped>0 then p.rig=p.rig..(glass.english and " · Skipped " or " · Bỏ qua ")..p.skipped end
 		else
 			-- Undo any partial mesh or accessory changes before preparing the same rig.
 			shop.releaseFit(p)
@@ -4760,6 +4811,7 @@ local function wear(entry)
 			if not ready or stale() then
 				dispose(p)
 				if last then last.base:Destroy() end
+				if dressed and preview==previous and not stale() then dressClassic(previous) end
 				if fitted and preview==previous and not stale() then
 					local restored,done=pcall(shop.fitOnCharacter,previous)
 					if not restored or not done then dispose(previous) preview=nil end
@@ -4822,7 +4874,9 @@ local function wear(entry)
 		return
 	end
 	local suffix=((not p.native and (forceStatic or not p.dynamic)) and " · Dáng tĩnh" or "")..(p.fallback and " · Viewport" or "")
-	status(action.." · "..entry.title..suffix)
+	if p.skipped and p.skipped>0 then
+		status((glass.english and "Missing accessories · " or "Thiếu phụ kiện · ")..p.skipped,true)
+	else status(action.." · "..entry.title..suffix) end
 end
 shop.wear=wear
 wearButton.Activated:Connect(function()
@@ -7213,7 +7267,7 @@ function shop.mountMenus()
 		done.Activated:Connect(function() shop.dismiss() end)
 		return card
 	end
-	local about=sheet("About","Avatar Studio 18.1")
+	local about=sheet("About","Avatar Studio 18.2")
 	local codePanel=sheet("OutfitCode","Mã trang phục")
 	local avatar=sheet("AvatarTools","Avatar")
 	local prefs=sys
