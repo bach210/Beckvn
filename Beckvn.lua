@@ -21,6 +21,7 @@ glass.colors={}
 glass.gradients={}
 glass.palette={}
 glass.en={
+	["Dừng"]="Stop", ["Ghim Emote"]="Pin Emote", ["Bỏ ghim"]="Unpin",
 	["Xóa bộ?"]="Delete?",
 	["Cài đặt"]="Settings",
 	["Studio Mix"]="Studio Mix",
@@ -749,13 +750,39 @@ local function dock(x,y)
 	buttonX=math.clamp(x,6,math.max(6,size.X-58))
 	buttonY=math.clamp(y,6,math.max(6,size.Y-58))
 	opener.Position=UDim2.fromOffset(buttonX,buttonY)
-	if glass.dockEmotes then glass.dockEmotes() end
+	if glass.dockEmotes and opener.Visible then glass.dockEmotes() end
+end
+-- Render once per frame, independent of the touch sampling rate.
+function glass.stopDock()
+	if glass.dockStep then glass.dockStep:Disconnect() glass.dockStep=nil end
+end
+function glass.followDock(x,y)
+	local size=gui.AbsoluteSize
+	glass.dx=math.clamp(x,6,math.max(6,size.X-58))
+	glass.dy=math.clamp(y,6,math.max(6,size.Y-58))
+	if glass.dockStep then return end
+	glass.dockStep=run.Heartbeat:Connect(function(dt)
+		local dx,dy=glass.dx-buttonX,glass.dy-buttonY
+		if dx*dx+dy*dy<.25 then
+			glass.stopDock()
+			dock(glass.dx,glass.dy)
+		else
+			local a=1-math.exp(-math.min(dt,.05)*22)
+			dock(buttonX+dx*a,buttonY+dy*a)
+		end
+	end)
 end
 local touch=Enum.UserInputType.Touch
 local mouse=Enum.UserInputType.MouseButton1
 opener.InputBegan:Connect(function(ev)
-	if drag or not opener.Visible or not gui.Enabled then return end
+	if not opener.Visible or not gui.Enabled then return end
+	if drag then
+		local state=drag.source.UserInputState
+		if not state or (state~=Enum.UserInputState.End and state~=Enum.UserInputState.Cancel) then return end
+	end
 	if ev.UserInputType~=touch and ev.UserInputType~=mouse then return end
+	glass.stopDock()
+	glass.draggedBX=nil
 	drag={source=ev,mouse=ev.UserInputType==mouse,x=ev.Position.X,y=ev.Position.Y,bx=buttonX,by=buttonY}
 end)
 -- Prefer native touch inertia. If a control consumes the swipe without moving
@@ -814,24 +841,32 @@ local moved=inputService.InputChanged:Connect(function(ev)
 	if not drag then return end
 	if ev~=drag.source and not (drag.mouse and ev.UserInputType==Enum.UserInputType.MouseMovement) then return end
 	local dx,dy=ev.Position.X-drag.x,ev.Position.Y-drag.y
-	if drag.dragged or dx*dx+dy*dy>=49 then
+	local limit=(drag.header or drag.frame or drag.mouse) and 49 or 144
+	if drag.dragged or dx*dx+dy*dy>=limit then
 		drag.dragged=true
 		if drag.frame then
 			glass.swipe=drag.source
 			glass.pan(drag,dx,dy)
 		elseif drag.header then glass.moveMenu(drag.bx+dx,drag.by+dy)
-		else dock(drag.bx+dx,drag.by+dy) end
+		else
+			glass.draggedBX=drag.source
+			glass.followDock(drag.bx+dx,drag.by+dy)
+		end
 	end
 end)
 local ended=inputService.InputEnded:Connect(function(ev)
 	if not drag or (ev~=drag.source and not (drag.mouse and ev.UserInputType==mouse)) then return end
 	local dx,dy=ev.Position.X-drag.x,ev.Position.Y-drag.y
 	if drag.frame or drag.header then drag=nil return end
-	local tap=not drag.dragged and dx*dx+dy*dy<49 and ev.UserInputState~=Enum.UserInputState.Cancel
+	local tap=not drag.dragged and dx*dx+dy*dy<(drag.mouse and 49 or 144) and ev.UserInputState~=Enum.UserInputState.Cancel
 	drag=nil
 	if tap and gui.Enabled and opener.Visible then glass.openStudio() end
 end)
-local blurred=inputService.WindowFocusReleased:Connect(function() drag=nil end)
+opener.Activated:Connect(function(ev)
+	if opener.Visible and gui.Enabled and not glass.draggedBX and (not drag or not drag.dragged)
+		and (not ev or ev.UserInputState~=Enum.UserInputState.Cancel) then glass.openStudio() end
+end)
+local blurred=inputService.WindowFocusReleased:Connect(function() drag=nil glass.stopDock() end)
 local logo=rect(panel,"Logo",16,12,40,40,ink,20)
 glass.brand(logo)
 glass.bx(logo,40,40,false)
@@ -941,7 +976,7 @@ shop.words={
 	{"hoodie",5,"hoodie"},{"hair",8,"hair"},{"pants",4,"pants"},{"shirt",3,"shirt"},
 	{"giày lẻ",45,""},{"áo sweater",38,"sweater"},{"áo hoodie",5,"hoodie"},
 	{"gói chuyển động",18,""},{"chuyển động",18,""},{"gói animation",18,""},{"animation",18,""},
-	{"biểu cảm",19,""},{"điệu nhảy",19,"dance"},{"nhảy",19,"dance"},{"emote",19,""},
+	{"biểu cảm",19,""},{"điệu nhảy",19,"dance"},{"nhảy",19,"dance"},{"emote",19,""},{"emotes",19,""},{"remote",19,""},
 	{"đầu động",20,""},{"trang điểm",21,""},{"lông mi",27,"eyelashes"},{"lông mày",27,"eyebrows"},
 	{"áo 3d",22,""},{"quần 3d",23,""},{"áo 2d",25,""},{"quần 2d",26,""},{"miễn phí",32,""},
 	{"áo khoác",5,"jacket"},{"áo len",5,"sweater"},{"áo thun",3,"tshirt"},{"áo",3,"shirt"},
@@ -980,6 +1015,9 @@ end
 function shop.active(e,p)
 	if e.baseSlot then return true end
 	if not p then return false end
+	if e.kind=="EmoteAnimation" then
+		return e.assetId==(p.quickId or (not p.muteEmote and p.emote)) and not (p.errors and p.errors.Emote)
+	end
 	if p.entry.id==e.id or p.savedKey==e.id then return true end
 	for _,item in ipairs(p.items) do if item.id==e.id then return true end end
 	return false
@@ -1427,6 +1465,7 @@ function shop.heroLayout()
 	if shop.selfView.Parent~=hero then shop.layoutName() end
 end
 local function fit()
+	glass.stopDock()
 	drag=nil
 	dock(buttonX,buttonY)
 	local size=gui.AbsoluteSize
@@ -1754,6 +1793,9 @@ local function refresh(starting)
 	favorite.BackgroundTransparency=saved and 0 or .10
 	glass.tint(shop.bookmark,saved and glass.white or ink)
 	local on=shop.active(selected,preview)
+	local emote=selected.kind=="EmoteAnimation"
+	local docked=emote and pinned[selected.id] and pinned[selected.id].quick
+	glass.say(shuffle,emote and (docked and "Bỏ ghim" or "Ghim Emote") or "Ngẫu nhiên")
 	shop.inspect.Visible=not loading
 	shop.splitButton.Visible=not noMatch and shop.splitButton.Visible
 	for _,o in ipairs({title,price,heroImg,wearButton,shuffle,favorite}) do o.Visible=not noMatch end
@@ -1765,7 +1807,7 @@ local function refresh(starting)
 	saveSet.Visible=shop.disk==true and preview~=nil and not pinned[preview.savedKey] and not loading and wardrobe.Visible
 	if shop.footerLayout then shop.footerLayout(shop.panelWidth) else message.Size=UDim2.fromOffset(shop.panelWidth-(saveSet.Visible and 234 or 146),40) end
 	glass.say(caption,on and "Đang mặc" or (selected.kind and shop.types[selected.kind][2] or ((selected.userId or selected.account) and "Người chơi" or "Bộ trang phục")))
-	glass.say(wearButton,loading and "Đang tải…" or (on and "Tháo" or (selected.userId and "Sao chép" or (selected.kind=="EmoteAnimation" and "Phát thử" or "Mặc ngay"))))
+	glass.say(wearButton,loading and "Đang tải…" or (on and (emote and "Dừng" or "Tháo") or (selected.userId and "Sao chép" or (selected.kind=="EmoteAnimation" and "Phát thử" or "Mặc ngay"))))
 	glass.paint(wearButton,"TextColor3",(loading or on) and ink or slate)
 	glass.paint(wearButton,"BackgroundColor3",loading and tile or (on and slate or accent))
 	draw()
@@ -1794,6 +1836,18 @@ for _,c in ipairs(cards) do
 	end)
 end
 shuffle.Activated:Connect(function()
+	if selected.kind=="EmoteAnimation" then
+		local e=pinned[selected.id] or table.clone(selected)
+		e.quick=not e.quick
+		pinned[e.id]=e
+		refresh()
+		local saved=shop.persist()
+		if e.quick then
+			status(glass.english and (saved and "Pinned · Fold to use Emote" or "Pinned for this session")
+				or (saved and "Đã ghim · Thu menu để dùng Emote" or "Đã ghim trong phiên này"))
+		else status(glass.english and "Unpinned" or "Đã bỏ ghim ngoài màn hình") end
+		return
+	end
 	if tab=="catalog" and shop.group==48 and shop.randomStyle then shop.randomStyle() return end
 	if #visible==0 then status("Chưa có mẫu để chọn.") return end
 	local list=visible
@@ -1808,7 +1862,7 @@ end)
 function shop.registerEmotes(p,desc)
 	local names,ids={},{}
 	for _,e in pairs(pinned) do
-		if e.kind=="EmoteAnimation" and e.assetId then
+		if e.kind=="EmoteAnimation" and e.quick and e.assetId then
 			local name="Studio"..tostring(e.assetId)
 			names[name]={e.assetId}
 			ids[e.assetId]=name
@@ -1901,9 +1955,85 @@ function shop.motionError(p,key)
 	p.errors[key]=true
 	shop.stopTrack(p.tracks[key])
 	if p.current~=key then return end
-	if p.quickId and glass.emoteError then glass.emoteError() end
+	if key=="Emote" and p.quickId and glass.emoteError then glass.emoteError() end
+	if key=="Emote" and not p.notice then
+		if preview==p and selected.kind=="EmoteAnimation" then refresh() end
+		status(glass.english and "Emote unavailable · Try another" or "Không tải được Emote · Thử động tác khác",true)
+		return
+	end
 	if p.notice then p.notice("Roblox chưa phát được động tác này.")
 	else status("Chưa phát được "..key.." · Giữ dáng gốc",true) end
+end
+-- EmoteAnimation is a catalog container. Only read the Animation URI from
+-- an unparented asset. Never mount the container or run any of its scripts.
+shop.emoteClips={}
+function shop.emoteClip(id)
+	if shop.emoteClips[id] then return shop.emoteClips[id] end
+	local ok,roots=pcall(function() return game:GetObjects("rbxassetid://"..id) end)
+	if not ok or type(roots)~="table" then return end
+	local uri
+	local function inspect(obj)
+		if uri or not obj:IsA("Animation") then return end
+		local value=obj.AnimationId
+		local n=value:match("^rbxassetid://(%d+)$") or value:match("[?&]id=(%d+)")
+		if n and tonumber(n)>0 and tonumber(n)~=id then uri="rbxassetid://"..n end
+	end
+	for _,root in ipairs(roots) do
+		pcall(function()
+			inspect(root)
+			for _,obj in ipairs(root:GetDescendants()) do inspect(obj) end
+		end)
+		root:Destroy()
+	end
+	shop.emoteClips[id]=uri
+	return uri
+end
+function shop.startEmote(p,seq)
+	local id=p.quickId or p.emote
+	local name=p.quickId and p.emoteNames and p.emoteNames[id] or "BhubPreview"
+	local function cancelled()
+		return p.ended or seq~=p.sequence or p.errors.Emote
+	end
+	local function accept(track)
+		if not track then return false end
+		if cancelled() then shop.stopTrack(track) track:Destroy() return true end
+		p.tracks.Emote=track
+		track.Looped=true
+		return true
+	end
+	-- A generated rig normally has no active Animate script. Prefer loading
+	-- the actual clip through its own Animator, with Roblox playback as fallback.
+	local uri=shop.emoteClip(id)
+	if cancelled() then return end
+	if uri then
+		local anim=Instance.new("Animation")
+		anim.AnimationId=uri
+		anim.Parent=p.model
+		local ok,track=pcall(function() return p.animator:LoadAnimation(anim) end)
+		anim:Destroy()
+		if ok and track then
+			if cancelled() then track:Destroy() return end
+			if pcall(function() track:Play(.12) end) then accept(track) return end
+			track:Destroy()
+		end
+	end
+	if cancelled() then return end
+	local before={}
+	for _,t in ipairs(p.animator:GetPlayingAnimationTracks()) do before[t]=true end
+	local played=p.actor:PlayEmoteAsync(name)
+	if not played then
+		if not cancelled() then shop.motionError(p,"Emote") end
+		return
+	end
+	if typeof(played)=="Instance" and played:IsA("AnimationTrack") then accept(played) return end
+	for _=1,8 do
+		if cancelled() then return end
+		for _,track in ipairs(p.animator:GetPlayingAnimationTracks()) do
+			if not before[track] and track~=p.tracks.Mood and accept(track) then return end
+		end
+		run.Heartbeat:Wait()
+	end
+	if not cancelled() then shop.motionError(p,"Emote") end
 end
 function shop.playMotion(p,key,dt)
 	if not p.animator then return false end
@@ -1915,24 +2045,10 @@ function shop.playMotion(p,key,dt)
 		if key and not p.errors[key] then
 			local seq=p.sequence
 			if key=="Emote" and not p.tracks[key] then
-				local name=p.quickId and p.emoteNames[p.quickId] or "BhubPreview"
 				task.defer(function()
 					if p.ended or seq~=p.sequence then return end
-					local ok,track=pcall(function()
-						if not p.actor:PlayEmoteAsync(name) then return end
-						for _,tr in ipairs(p.animator:GetPlayingAnimationTracks()) do
-							local known=false
-							for _,existing in pairs(p.tracks) do if tr==existing then known=true break end end
-							if not known then return tr end
-						end
-					end)
-					if p.ended or seq~=p.sequence or p.errors[key] then
-						if ok then shop.stopTrack(track) end
-						return
-					end
-					if not ok or not track then shop.motionError(p,key) return end
-					p.tracks[key]=track
-					track.Looped=true
+					local ok=pcall(shop.startEmote,p,seq)
+					if not ok and seq==p.sequence then shop.motionError(p,key) end
 				end)
 			elseif p.tracks[key] or p.clips[key] or p.fields[key] then
 				local ok=pcall(function()
@@ -2636,7 +2752,7 @@ local function buildLook(p,entry)
 		local remove=false
 		local slot=shop.types[entry.kind][1]
 		for _,old in ipairs(preview and preview.items or {}) do
-			if old.id==entry.id then remove=true
+			if old.id==entry.id then remove=shop.active(entry,preview)
 			elseif shop.types[old.kind][1]~=slot
 				and not (slot=="shoes" and (old.kind=="LeftShoeAccessory" or old.kind=="RightShoeAccessory"))
 				and not (old.kind=="Shoes" and (slot=="leftshoe" or slot=="rightshoe")) then
@@ -3011,7 +3127,7 @@ do
 	function shop.unloadGrid()
 		for _,c in ipairs(cards) do shop.cardPortrait(c,nil) end
 	end
-	function glass.repaint() shop.updatePortrait() draw() end
+	function glass.repaint() shop.updatePortrait() refresh() end
 	function shop.suspend()
 		turn=nil
 		current.generation+=1
@@ -4263,7 +4379,10 @@ local function wear(entry,quickId)
 	elseif p.fallback then detail=detail.." · Viewport 3D ("..p.fallback..")" end
 	glass.say(log,detail)
 	local action=entry.baseSlot and "Đã tháo" or entry.userId and "Đã sao chép" or (shop.active(entry,p) and "Đã mặc" or "Đã tháo")
-	if p.current and p.errors[p.current] then status("Chưa phát được động tác · Giữ dáng gốc",true) return end
+	if p.current and p.errors[p.current] then
+		status(p.current=="Emote" and "Không tải được Emote · Thử động tác khác" or "Chưa phát được động tác · Giữ dáng gốc",true)
+		return
+	end
 	if p.emote then action="Thử emote khi đứng yên" end
 	if entry.kind=="HeadPack" and shop.active(entry,p) then
 		status("Đã đổi đầu · Chọn Bộ skin để đổi thân")
@@ -4273,7 +4392,13 @@ local function wear(entry,quickId)
 	status(action.." · "..entry.title..suffix)
 end
 shop.wear=wear
-wearButton.Activated:Connect(function() wear(selected) end)
+wearButton.Activated:Connect(function()
+	if selected.kind=="EmoteAnimation" then
+		if forceStatic then status(glass.english and "Disable still pose" or "Tắt dáng tĩnh",true) return end
+		if preview and preview.quickId==selected.assetId then glass.chooseEmote(selected,true) return end
+	end
+	wear(selected)
+end)
 -- Keep naming separate from sharing. A saved card is only published after the
 -- file service has returned the exact bytes that were written.
 function shop.storeLook(look)
@@ -4444,7 +4569,7 @@ local function addRows(rows,direct,destination,existing)
 		local raw=item.BundleType or item.bundleType
 		local body=shop.bundleTypes[tonumber(tostring(raw))] or tostring(raw):match("([%w]+)$")
 		if body=="AvatarAnimations" then body="Animations" end
-		local kind=shop.assetType(item.AssetType or item.AssetTypeId or item.assetType)
+		local kind=shop.assetType(item.AssetType or item.AssetTypeId or item.assetType or item.assetTypeId)
 		local parts=item.BundledItems or item.bundledItems or item.Items
 		local e
 		local unavailable=priceStatus=="Off Sale" or priceStatus=="OffSale"
@@ -4467,6 +4592,7 @@ local function addRows(rows,direct,destination,existing)
 				e={id="asset:"..id,assetId=id,kind=kind}
 			end
 		end
+		if shop.group==19 and not direct and e and e.kind~="EmoteAnimation" then e=nil end
 		if e and not seen[e.id] then
 			if e.bundled then
 				-- Drop unused nested metadata before retaining long catalog feeds.
@@ -5707,7 +5833,7 @@ local function beginFeed()
 	glass.say(empty,"Đang tải…")
 	render(results,true,true)
 end
-fetch=function(advance)
+fetch=function(advance,initial)
 	if closing or busy or tab~="catalog" then return end
 	if advance and (not pages or pages.IsFinished) then return end
 	local token=request
@@ -5748,6 +5874,7 @@ fetch=function(advance)
 				local params=shop.params(filter,word,group)
 				local editor=game:GetService("AvatarEditorService")
 				page=editor:SearchCatalogAsync(params)
+				if initial and token==request and not closing then results,seen={},{} end
 			end
 		else
 			page:AdvanceToNextPageAsync()
@@ -5768,7 +5895,7 @@ fetch=function(advance)
 	busy=false
 	failed=not ok
 	if group<47 and not advance and not shop.offlineMode and not shop.direct(word) and #results==0
-		and not word:match("^by:") and not ok then
+		and not word:match("^by:") and (not ok or group==19) then
 		local fallback=shop.localPages(group,word,filter)
 		if fallback.total>0 then
 			pages=fallback
@@ -5797,7 +5924,7 @@ local function reload(infer)
 	query=input.Text:match("^%s*(.-)%s*$")
 	local auto,term=shop.parse(query)
 	if shop.direct(query) or query:match("^by:") then shop.offlineMode=false end
-	if (shop.group==47 or shop.group==48) and infer then term=query infer=false end
+	if (shop.group==47 or shop.group==48) and infer and auto~=19 then term=query infer=false end
 	if infer and auto then shop.group=auto end
 	if infer and not auto and shop.inferred then shop.group=1 end
 	if infer then shop.inferred=auto~=nil end
@@ -6368,7 +6495,7 @@ do
 		return style
 	end
 	local function copyPin(e)
-		local a={title=e.title}
+		local a={title=e.title,quick=e.kind=="EmoteAnimation" and e.quick==true or nil}
 		for _,k in ipairs({"kind","assetId","account","userId","username","bundleId","directOutfit","outfit","community","price","id","mix"}) do
 			local v=e[k]
 			if type(v)=="number" or type(v)=="string" or type(v)=="boolean" then a[k]=v end
@@ -6864,7 +6991,6 @@ function shop.mountMenus()
 		if shop.typing then suggest() end
 		shop.footerLayout(w)
 	end
-	shop.restore()
 	shop.resize()
 	scaleLabel()
 end
@@ -6890,53 +7016,73 @@ do
 	function glass.emoteError()
 		if opener.Visible then toggle.Text=glass.english and "Retry" or "Thử lại" end
 	end
+	local function anchor(size)
+		local x=math.max(6,size.X-66)
+		local y=math.clamp(84,6,math.max(6,size.Y-58))
+		if math.abs(buttonX-x)<64 and math.abs(buttonY-y)<64 then
+			y=math.max(6,size.Y-70)
+			if math.abs(buttonY-y)<64 then x=6 end
+		end
+		return x,y
+	end
 	local function layout()
 		local size=gui.AbsoluteSize
-		local y=buttonY+112<=size.Y-6 and buttonY+60 or buttonY-60
-		place(toggle,buttonX,math.max(6,y),52,52)
-		local w=math.min(248,math.max(132,size.X-78))
+		if not toggle.Visible then return end
+		local x,y=anchor(size)
+		place(toggle,x,y,52,52)
+		local w=math.min(248,math.max(132,size.X-80))
 		local h=math.clamp(size.Y-12,174,332)
-		local x=buttonX+60
-		if x+w>size.X-6 then x=buttonX-w-8 end
-		local top=y-48
-		if x<6 then
-			-- A dragged launcher near the middle of a phone leaves no space on either side.
-			x=(size.X-w)/2
-			local above=math.min(buttonY,y)-14
-			local below=size.Y-math.max(buttonY,y)-66
-			h=math.min(h,math.max(174,above,below))
-			top=if above>below then above+6-h else size.Y-below-6
-		end
-		place(tray,math.max(6,x),math.clamp(top,6,math.max(6,size.Y-h-6)),w,h)
+		local left=if x>64 then x-w-8 else x+60
+		place(tray,math.max(6,left),math.clamp(y-48,6,math.max(6,size.Y-h-6)),w,h)
 		place(dismiss,w-52,6,44,44)
 		place(heading,14,6,w-72,44)
 		place(list,10,56,w-20,h-122)
 		place(add,10,h-58,w-20,48)
 		for i,row in ipairs(rows) do place(row.button,0,(i-1)*56,w-26,48) end
 	end
-	glass.dockEmotes=layout
+	glass.dockEmotes=function()
+		if toggle.Visible then
+			if glass.dockStep then
+				tray.Visible=false
+				local x,y=anchor(gui.AbsoluteSize)
+				toggle.Position=UDim2.fromOffset(x,y)
+				return
+			end
+			layout()
+		end
+	end
 	function glass.openStudio()
+		if panel.Visible then return end
+		drag=nil
+		glass.stopDock()
 		tray.Visible=false
 		toggle.Visible=false
 		panel.Visible=true
 		opener.Visible=false
 		glass.depth(true)
 		if glass.reopen then glass.reopen() end
-		if glass.repaint then glass.repaint() end
+		task.defer(function() if panel.Visible and not closing then glass.repaint() end end)
 	end
 	function glass.foldEmotes()
 		tray.Visible=false
-		toggle.Visible=true
-		layout()
+		toggle.Visible=false
+		for _,e in pairs(pinned) do
+			if e.kind=="EmoteAnimation" and e.quick then
+				toggle.Visible=true
+				layout()
+				break
+			end
+		end
 	end
 	local function active(p)
 		return p and (p.quickId or (not p.muteEmote and p.emote))
 	end
-	local function choose(e)
-		if not e or not opener.Visible or loading or closing or not player.Character then return end
+	local function choose(e,inside)
+		if not e or (not inside and not opener.Visible) or loading or closing or not player.Character then return end
 		local p=preview
 		local stop=active(p)==e.assetId and not (p.errors and p.errors.Emote)
 		if forceStatic and not stop then
+			if inside then status(glass.english and "Disable still pose" or "Tắt dáng tĩnh",true) return end
 			heading.Text=glass.english and "Disable still pose" or "Tắt dáng tĩnh"
 			return
 		end
@@ -6978,13 +7124,15 @@ do
 				return
 			end
 		end
+		if inside then refresh() end
 		tray.Visible=false
-		toggle.Text="Emote"
+		if not (preview and preview.errors and preview.errors.Emote) then toggle.Text="Emote" end
 	end
+	glass.chooseEmote=choose
 	local function display()
 		local saved={}
 		for _,e in pairs(pinned) do
-			if e.kind=="EmoteAnimation" then table.insert(saved,e) end
+			if e.kind=="EmoteAnimation" and e.quick then table.insert(saved,e) end
 		end
 		table.sort(saved,function(a,b) return a.title<b.title end)
 		heading.Text=#saved==0 and (glass.english and "Pin an emote" or "Ghim emote trước") or "Emote"
@@ -7120,10 +7268,33 @@ function shop.mountMotion()
 end
 shop.mountMotion()
 
+-- First paint and BX input are independent of disk and remote catalog latency.
 show("catalog")
 beginFeed()
+local function initialRows()
+	local page=shop.localPages(1,"",category)
+	addRows(page:GetCurrentPage())
+	if #results>0 then
+		selected=results[1]
+		render(results,true)
+	end
+	local initial=request
+	task.defer(function()
+		if closing then return end
+		shop.restore()
+		if closing then return end
+		shop.resize()
+		shop.scaleLabel()
+		if tab=="picks" then shop.collection() else refresh() end
+	end)
+	task.defer(function()
+		if closing or request~=initial or tab~="catalog" or busy then return end
+		-- Keep the local cards interactive while the remote first page is in flight.
+		fetch(false,true)
+	end)
+end
 status("Chọn một món hoặc thử Ngẫu nhiên.")
-task.defer(function() if not closing and not pages and not busy then fetch(false) end end)
+initialRows()
 local function configureGraphics()
 	-- One property per instance. Never touch collisions, terrain geometry, avatars or materials.
 	local off={"Enabled",false}
@@ -7246,6 +7417,7 @@ local function configureGraphics()
 		finished,closing=true,true
 		shop.suspend()
 		worker:Disconnect()
+		glass.stopDock()
 		moved:Disconnect()
 		ended:Disconnect()
 		blurred:Disconnect()
