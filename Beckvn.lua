@@ -813,7 +813,6 @@ local function dock(x,y)
 	buttonX=math.clamp(x,6,math.max(6,size.X-58))
 	buttonY=math.clamp(y,6,math.max(6,size.Y-58))
 	opener.Position=UDim2.fromOffset(buttonX,buttonY)
-	if glass.dockEmotes and opener.Visible then glass.dockEmotes() end
 end
 -- Render once per frame, independent of the touch sampling rate.
 function glass.stopDock()
@@ -1079,7 +1078,7 @@ function shop.active(e,p)
 	if e.baseSlot then return true end
 	if not p then return false end
 	if e.kind=="EmoteAnimation" then
-		return e.assetId==(p.quickId or (not p.muteEmote and p.emote)) and not (p.errors and p.errors.Emote)
+		return e.assetId==(p.emote) and not (p.errors and p.errors.Emote)
 	end
 	if p.entry.id==e.id or p.savedKey==e.id then return true end
 	for _,item in ipairs(p.items) do if item.id==e.id then return true end end
@@ -1797,7 +1796,9 @@ function shop.drawCards()
 			c.title.Text=shop.name(e)
 			glass.paint(c.title,"TextColor3",ink)
 			local worn=shop.active(e,preview)
-			glass.say(c.cost,worn and "Đang mặc" or shop.label(e))
+			local simulated=preview and tab=="picks" and shelf==4
+			local owned=glass.english and "Owned · Sim" or "Đã sở hữu · Thử"
+			glass.say(c.cost,simulated and owned or (worn and "Đang mặc" or shop.label(e)))
 			glass.paint(c.cost,"TextColor3",worn and mint or muted)
 			c.cost.Font=worn and Enum.Font.GothamBold or Enum.Font.Gotham
 			c.star.Visible=not outfit and pinned[e.id]~=nil
@@ -1850,7 +1851,13 @@ local function refresh(starting)
 	heroImg.Image=thumb
 	shop.second.Visible=selected.mix==true
 	shop.second.Image=selected.mix and thumbnail(selected.items[2]):gsub("&w=150&h=150","&w=420&h=420") or ""
-	glass.say(price,selected.community and shop.active(selected,preview) and "Đang mặc" or shop.label(selected))
+	if preview and tab=="picks" and shelf==4 then
+		price.TextSize=11
+		glass.say(price,glass.english and "Owned · Simulation" or "Đã sở hữu · Mô phỏng")
+	else
+		price.TextSize=12
+		glass.say(price,selected.community and shop.active(selected,preview) and "Đang mặc" or shop.label(selected))
+	end
 	local saved=pinned[selected.id]~=nil
 	glass.paint(favorite,"BackgroundColor3",saved and accent or glass.white)
 	favorite.BackgroundTransparency=saved and 0 or .10
@@ -1927,7 +1934,7 @@ function shop.syncWheel()
 	local live=hum and hum:FindFirstChildOfClass("HumanoidDescription")
 	local rows=shop.shortcuts()
 	local copied=preview and preview.source and preview.source.wheel
-	if closing or not live or (#rows==0 and not copied) or shop.manualWheel then shop.restoreWheel() return false end
+	if closing or not live or (#rows==0 and not copied) then shop.restoreWheel() return false end
 	if shop.wheel and shop.wheel.live~=live then shop.restoreWheel() end
 	local ok=pcall(function()
 		if not shop.wheel then
@@ -1947,7 +1954,13 @@ function shop.syncWheel()
 			end
 		end
 		local function append(set)
-			for _,name in ipairs(set.equipped) do
+			local ordered={}
+			for i,slot in ipairs(set.equipped) do
+				if type(slot)=="table" then ordered[slot.Slot or i]=slot.Name
+				else ordered[i]=slot end
+			end
+			for i=1,8 do
+				local name=ordered[i]
 				if #slots==8 then return end
 				local ids=set.list[name]
 				if ids and ids[1] and not used[ids[1]] then
@@ -1976,13 +1989,12 @@ shuffle.Activated:Connect(function()
 			e.pinOrder=shop.order
 		end
 		pinned[e.id]=e
-		shop.syncWheel()
+		local ready=shop.syncWheel()
 		refresh()
-		local saved=shop.persist()
-		if e.quick then
-			status(glass.english and (saved and "Pinned · Fold to use Emote" or "Pinned for this session")
-				or (saved and "Đã ghim · Thu menu để dùng Emote" or "Đã ghim trong phiên này"))
-		else status(glass.english and "Unpinned" or "Đã bỏ ghim ngoài màn hình") end
+		shop.persist()
+		if not e.quick then status(glass.english and "Unpinned" or "Đã bỏ ghim")
+		elseif ready then status(glass.english and "Roblox wheel updated" or "Đã ghim vào vòng Roblox")
+		else status(glass.english and "Wheel unavailable" or "Chưa mở được vòng Roblox",true) end
 		return
 	end
 	if tab=="catalog" and shop.group==48 and shop.randomStyle then shop.randomStyle() return end
@@ -1994,21 +2006,6 @@ shuffle.Activated:Connect(function()
 end)
 -- Use the animation objects supplied with the generated rig. Catalog asset IDs
 -- can refer to packages rather than clips. Never target the player's Animator.
--- Bookmarks and outfit slots are independent. Register names on the private
--- HumanoidDescription so switching favorites does not rebuild the outfit.
-function shop.registerEmotes(p,desc)
-	local names,ids={},{}
-	for _,e in pairs(pinned) do
-		if e.kind=="EmoteAnimation" and e.quick and e.assetId then
-			local name="Studio"..tostring(e.assetId)
-			names[name]={e.assetId}
-			ids[e.assetId]=name
-		end
-	end
-	if not next(names) then return end
-	if p.emote then names.BhubPreview={p.emote} end
-	if pcall(function() desc:SetEmotes(names) end) then p.emoteNames=ids end
-end
 function shop.motionFields(p,desc)
 	p.fields={}
 	p.mood=desc.MoodAnimation and desc.MoodAnimation>0
@@ -2084,7 +2081,7 @@ function shop.movement(p)
 		if p.fields.Walk then return "Walk" end
 		return "Run"
 	end
-	if p.quickId or (p.emote and not p.muteEmote) then return "Emote" end
+	if p.emote then return "Emote" end
 	return "Idle"
 end
 function shop.motionError(p,key)
@@ -2092,7 +2089,6 @@ function shop.motionError(p,key)
 	p.errors[key]=true
 	shop.stopTrack(p.tracks[key])
 	if p.current~=key then return end
-	if key=="Emote" and p.quickId and glass.emoteError then glass.emoteError() end
 	if key=="Emote" and not p.notice then
 		if preview==p and selected.kind=="EmoteAnimation" then refresh() end
 		status(glass.english and "Emote unavailable · Try another" or "Không tải được Emote · Thử động tác khác",true)
@@ -2126,8 +2122,8 @@ function shop.emoteClip(id)
 	return uri
 end
 function shop.startEmote(p,seq)
-	local id=p.quickId or p.emote
-	local name=p.quickId and p.emoteNames and p.emoteNames[id] or "BhubPreview"
+	local id=p.emote
+	local name="BhubPreview"
 	local function cancelled()
 		return p.ended or seq~=p.sequence or p.errors.Emote
 	end
@@ -3041,18 +3037,25 @@ local function dressClassic(p)
 end
 
 -- Compatible rigs can wear rigid accessories and classic layers locally.
--- Keep the game's body geometry, joints, root, scale and collision state.
+-- Preserve the game rig, joint hierarchy and body dimensions during local mesh changes.
 function shop.releaseFit(p)
 	if not p.fit then return end
 	for i=#p.fit,1,-1 do
 		local change=p.fit[i]
 		pcall(function()
-			if not change.field then
+			if change.backup then
+				local body=change.object
+				if not change.committed or body.MeshId==change.meshId then
+					body:ApplyMesh(change.backup)
+					if body.Size~=change.size then body.Size=change.size end
+				end
+			elseif not change.field then
 				change.object:Destroy()
 			elseif change.object[change.field]==change.value then
 				change.object[change.field]=change.before
 			end
 		end)
+		if change.backup then change.backup:Destroy() end
 	end
 	p.fit=nil
 end
@@ -3073,11 +3076,10 @@ function shop.fitOnCharacter(p)
 		elseif part:IsA("CharacterMesh") then return false
 		elseif part:IsA("BasePart") and part.Name~="HumanoidRootPart" then
 			local live=char:FindFirstChild(part.Name)
-			if not live or live.ClassName~=part.ClassName or (live.Size-part.Size).Magnitude>.025 then return false end
-			if part:IsA("MeshPart") and live.MeshId~=part.MeshId then return false end
+			if not live or live.ClassName~=part.ClassName then return false end
+			if not part:IsA("MeshPart") and (live.Size-part.Size).Magnitude>.025 then return false end
 			local a,b=live:FindFirstChildOfClass("SpecialMesh"),part:FindFirstChildOfClass("SpecialMesh")
 			if (a~=nil)~=(b~=nil) or (a and (a.MeshId~=b.MeshId or a.Scale~=b.Scale)) then return false end
-			if live:FindFirstChildOfClass("SurfaceAppearance") or part:FindFirstChildOfClass("SurfaceAppearance") then return false end
 			table.insert(pairsOfParts,{live,part})
 		end
 	end
@@ -3102,6 +3104,27 @@ function shop.fitOnCharacter(p)
 	end
 	for _,pair in ipairs(pairsOfParts) do
 		local body,source=pair[1],pair[2]
+		if body:IsA("MeshPart") then
+			if body.MeshId~=source.MeshId then
+				local backup=assert(body:Clone(),"Body part unavailable")
+				backup:ClearAllChildren()
+				local change={object=body,backup=backup,size=body.Size,meshId=source.MeshId}
+				table.insert(p.fit,change)
+				body:ApplyMesh(source)
+				if body.Size~=change.size then body.Size=change.size end
+				assert(body.MeshId==source.MeshId,"Mesh rejected")
+				change.committed=true
+				p.meshCount=(p.meshCount or 0)+1
+			end
+			local old=body:FindFirstChildOfClass("SurfaceAppearance")
+			local surface=source:FindFirstChildOfClass("SurfaceAppearance")
+			if old then set(old,"Parent",nil) end
+			if surface then
+				local skin=keep(assert(surface:Clone()))
+				skin:ClearAllChildren()
+				skin.Parent=body
+			end
+		end
 		for _,key in ipairs({"Color","Material","Reflectance"}) do set(body,key,source[key]) end
 		if body:IsA("MeshPart") then set(body,"TextureID",source.TextureID) end
 		local mesh=body:FindFirstChildOfClass("SpecialMesh")
@@ -4039,7 +4062,7 @@ local function prepare(p)
 		pcall(function() rig.AutoRotate=false end)
 	end
 	p.stage="Chuẩn bị mẫu"
-	if (p.motion or p.mood or p.emoteNames) and rig then
+	if (p.motion or p.mood) and rig then
 		p.humanoid=hum
 		shop.motionSetup(p,model,rig)
 	end
@@ -4362,7 +4385,7 @@ local function prepare(p)
 		if h~=rise then rise=h offset=Vector3.new(0,rise,0) end
 		factor=newFactor
 		local cf=root.CFrame.Rotation+offset
-		if p.animator and (p.motion or p.quickId or p.playing) and model.Parent then
+		if p.animator and (p.motion or p.playing) and model.Parent then
 			local key=shop.movement(p)
 			if key~="Emote" and (not p.motion or not p.fields[key]) then key=nil end
 			local playing=shop.playMotion(p,key,dt)
@@ -4536,6 +4559,15 @@ do
 	end
 end
 
+shop.past,shop.future={},{}
+function shop.pushLook(stack,look)
+	table.insert(stack,look)
+	if #stack>20 then table.remove(stack,1).base:Destroy() end
+end
+function shop.emptyLooks(stack)
+	for _,look in ipairs(stack) do look.base:Destroy() end
+	table.clear(stack)
+end
 local function snapshot(p,id,name)
 	return {saved=true,id=id,title=name,base=p.base:Clone(),
 		items=table.clone(p.items),source=p.source,original=p.original,fromAccount=p.fromAccount}
@@ -4620,9 +4652,9 @@ local function bind(p)
 		if not ok then clearPreview() issue("Đồng bộ",err) end
 	end)
 end
-local function wear(entry,quickId)
+local function wear(entry)
 	if closing or loading or (shop.applied and shop.applied.busy) or not entry then return end
-	if not quickId and not entry.transient and preview and not entry.kind and (preview.entry.id==entry.id or preview.savedKey==entry.id) then
+	if not entry.transient and preview and not entry.kind and (preview.entry.id==entry.id or preview.savedKey==entry.id) then
 		if clearPreview()~=false then status("Đã về trang phục gốc.") end
 		return
 	end
@@ -4646,22 +4678,11 @@ local function wear(entry,quickId)
 		for _,item in ipairs(p.items) do
 			if item.kind=="Animations" or item.kind:match("Animation$") or item.kind:match("Makeup$") then needsPreview=true break end
 		end
-		p.canFit=not quickId and not needsPreview and not shop.visualOnly
+		p.canFit=not needsPreview and not shop.visualOnly
 		if shop.visualOnly then p.native=false end
 		if p.canFit then
 			p.stage="Mặc trực tiếp"
 			if shop.tryAvatar(p,desc,stale) then return end
-		end
-		if quickId or (not p.native and p.rigType~=Enum.HumanoidRigType.R6) then shop.registerEmotes(p,desc) end
-		if quickId then
-			assert(p.emoteNames and p.emoteNames[quickId],"Emote unavailable")
-			p.quickId=quickId
-			p.native=false
-			p.rigType=Enum.HumanoidRigType.R15
-			if preview then
-				p.entry,p.savedKey=preview.entry,preview.savedKey
-				p.returnDirect=preview.native or preview.returnDirect
-			else p.returnOriginal=true end
 		end
 		p.stage=shop.hasBody(desc) and "Kiểm tra dáng R15" or "Tạo trang phục"
 		p.model=shop.buildRig(desc,stale,p.rigType)
@@ -4674,7 +4695,9 @@ local function wear(entry,quickId)
 			p.model=nil
 		else
 			p.native=false
-			prepare(p)
+			local actor=char:FindFirstChildOfClass("Humanoid")
+			p.localBody=p.canFit and actor and actor.AddAccessory~=nil
+			if not p.localBody then prepare(p) end
 		end
 	end)
 	if p.working then p.working:Destroy() p.working=nil end
@@ -4703,39 +4726,38 @@ local function wear(entry,quickId)
 		if not restored or stale() then dispose(p) refresh() return end
 	end
 	local last
-	if preview and not quickId and not entry.transient then
+	if preview and not entry.transient then
 		last=snapshot(preview,"previous",preview.entry.title)
 		last.restoreEntry,last.restoreKey=preview.entry,preview.savedKey
 		last.transient=true
 	end
-	-- Keep the current look intact while the new one loads.
+	-- Only commit a live fit once all parts have been installed.
+	if p.localBody then
+		local previous=preview
+		local fitted=previous and previous.fit
+		if fitted then shop.releaseFit(previous) end
+		local okFit,success=pcall(shop.fitOnCharacter,p)
+		if not okFit or not success then
+			dispose(p)
+			if last then last.base:Destroy() end
+			if fitted then
+				local restored,done=pcall(shop.fitOnCharacter,previous)
+				if not restored or not done then dispose(previous) preview=nil end
+			end
+			refresh()
+			status(glass.english and "Incompatible outfit" or "Bộ này không tương thích",true)
+			return
+		end
+		p.native=true
+		p.rig="Local"
+	end
 	dispose(preview)
 	preview=nil
 	local applied,why=true,nil
-	if p.canFit and not p.native and not p.layered and not forceStatic then
-		local okFit,success=pcall(shop.fitOnCharacter,p)
-		if okFit and success then
-			p.native=true
-			p.rig="Local"
-			shop.endMotion(p)
-			shop.dropScene(p)
-			p.emoteNames=nil
-			p.fallback=nil
-			for _,c in ipairs(p.connections) do c:Disconnect() end
-			p.connections={}
-			p.layer:Destroy()
-			p.model,p.layer,p.world,p.view=nil,nil,nil,nil
-			p.align,p.inView,p.clip=nil,nil,nil
-			p.parts,p.tracks,p.actor,p.animator={},nil,nil,nil
-		else
-			shop.releaseFit(p)
-		end
-	end
 	if not p.applied and not p.fit then applied,why=pcall(p.native and dressClassic or bind,p) end
 	if not applied then
 		if last then
-			if shop.previous then shop.previous.base:Destroy() end
-			shop.previous=last
+			shop.pushLook(shop.past,last)
 		end
 		dispose(p)
 		refresh()
@@ -4743,9 +4765,9 @@ local function wear(entry,quickId)
 		return
 	end
 	if last then
-		if shop.previous then shop.previous.base:Destroy() end
-		shop.previous=last
+		shop.pushLook(shop.past,last)
 	end
+	if not entry.transient then shop.emptyLooks(shop.future) end
 	preview=p
 	shop.syncWheel()
 	if (entry.userId or entry.account or entry.directOutfit) and not entry.snapshot then
@@ -4785,7 +4807,6 @@ shop.wear=wear
 wearButton.Activated:Connect(function()
 	if selected.kind=="EmoteAnimation" then
 		if forceStatic then status(glass.english and "Disable still pose" or "Tắt dáng tĩnh",true) return end
-		if preview and preview.quickId==selected.assetId then glass.chooseEmote(selected,true) return end
 	end
 	wear(selected)
 end)
@@ -5004,7 +5025,7 @@ local function addRows(rows,direct,destination,existing)
 	end
 end
 function shop.direct(word)
-	return word:match("^@[%w_]+$") or word:match("^%d+$") or word:match("^outfit:%d+$")
+	return word:match("^user:%d+$") or word:match("^@[%w_]+$") or word:match("^%d+$") or word:match("^outfit:%d+$")
 		or word:match("^bundle:%d+$") or word:match("^asset:%d+$")
 		or word:match("roblox%.com/catalog/%d+") or word:match("roblox%.com/bundles/%d+")
 		or word:match("roblox%.com/users/%d+") or word:match("roblox%.com/outfits/%d+")
@@ -5012,7 +5033,7 @@ end
 function shop.lookup(word)
 	if not shop.direct(word) then return nil end
 	local user=word:match("^@([%w_]+)$")
-	local account=tonumber(word:match("roblox%.com/users/(%d+)"))
+	local account=tonumber(word:match("^user:(%d+)$") or word:match("roblox%.com/users/(%d+)"))
 	if user then account=Players:GetUserIdFromNameAsync(user) end
 	if account then
 		return {entry={id="account:"..account,account=account,title=user and "@"..user or "Avatar #"..account}}
@@ -6516,7 +6537,6 @@ local function fold()
 	shop.suspend()
 	glass.depth(false)
 	opener.Visible=true
-	if glass.foldEmotes then glass.foldEmotes() end
 end
 hide.Activated:Connect(fold)
 picks.Activated:Connect(function() shelf=next(pinned) and 2 or 1 show("picks") end)
@@ -6953,7 +6973,7 @@ do
 		blocked=true
 	end
 	local function payload()
-		local data={v=18,rev=rev+1,visualOnly=shop.visualOnly,manualWheel=shop.manualWheel,dark=glass.dark,english=glass.english,mode=glass.mode,
+		local data={v=18,rev=rev+1,autoLook=shop.autoLook,interval=shop.interval,visualOnly=shop.visualOnly,dark=glass.dark,english=glass.english,mode=glass.mode,
 			opacity=glass.opacity or .115,size=glass.size or 1,looks={},pins={},recent=table.clone(shop.recent)}
 		for _,look in pairs(pinned) do
 			if look.saved and look.base then
@@ -7014,10 +7034,11 @@ do
 				if ok then pinned[e.id]=e shop.order=math.max(shop.order or 0,e.pinOrder or 0) else blocked=true end
 			end
 			for _,word in ipairs(type(data.recent)=="table" and data.recent or {}) do
-				if type(word)=="string" and #word<=120 and #shop.recent<10 then table.insert(shop.recent,word) end
+				if type(word)=="string" and #word<=120 and #shop.recent<30 then table.insert(shop.recent,word) end
 			end
+			shop.autoLook=type(data.autoLook)=="string" and pinned[data.autoLook] and pinned[data.autoLook].saved and data.autoLook or nil
+			shop.interval=table.find({30,60,180},data.interval) and data.interval or nil
 			shop.visualOnly=data.visualOnly==true
-			shop.manualWheel=data.manualWheel==true
 			glass.mode=math.clamp(math.floor(tonumber(data.mode) or 1),1,4)
 			glass.choose(data.dark==true,data.english==true)
 			glass.size=math.clamp(tonumber(data.size) or 1,.8,1)
@@ -7029,6 +7050,127 @@ do
 			if rev==0 then shop.persist() else shop.disk=true end
 		end
 	end
+end
+
+function shop.autoWear(look)
+	if closing or loading or not look or not player.Character or (preview and preview.savedKey==look.id) then return end
+	local temp=table.clone(look)
+	temp.transient=true
+	wear(temp)
+end
+function shop.tickCycle(dt)
+	if not shop.interval or closing or loading or panel.Visible or not player.Character then return end
+	shop.elapsed=(shop.elapsed or 0)+dt
+	if shop.elapsed<shop.interval then return end
+	shop.elapsed=0
+	local looks={}
+	for _,v in pairs(pinned) do if v.saved then table.insert(looks,v) end end
+	if #looks<2 then return end
+	table.sort(looks,function(a,b) return a.number<b.number end)
+	local index=1
+	for i,v in ipairs(looks) do
+		if preview and preview.savedKey==v.id then index=i%#looks+1 break end
+	end
+	local token=wearID
+	task.defer(function()
+		if not panel.Visible and shop.interval and wearID==token then shop.autoWear(looks[index]) end
+	end)
+end
+function shop.extraOptions(sheet,pop,edit,cycle)
+	local customize=sheet("Adjustments","Avatar")
+	local auto=sheet("Rotation","Avatar")
+	function shop.hideExtra() customize.Visible=false auto.Visible=false end
+	local palette={rgb(255,226,199),rgb(241,194,155),rgb(202,145,103),rgb(152,99,71),rgb(88,55,42),rgb(248,218,74)}
+	local chosen,values
+	local rows={}
+	for i,color in ipairs(palette) do
+		local b=btn(customize,"Tone"..i,17+(i-1)*54,57,46,40,"",color)
+		b.Activated:Connect(function()
+			chosen=color
+			for j=1,#palette do rows[j].Text=j==i and "✓" or "" end
+		end)
+		rows[i]=b
+	end
+	local specs={{"HeightScale","Chiều cao","Height",.9,1.05},{"WidthScale","Chiều rộng","Width",.7,1},{"HeadScale","Đầu","Head",.95,1}}
+	local names={}
+	local function update()
+		for i,spec in ipairs(specs) do
+			names[i].Text=(glass.english and spec[3] or spec[2]).."  ·  "..math.round(values[spec[1]]*100).."%"
+		end
+	end
+	for i,spec in ipairs(specs) do
+		local y=104+(i-1)*51
+		names[i]=text(customize,"Dimension"..i,22,y,195,44,"",14)
+		for _,sign in ipairs({-1,1}) do
+			local b=btn(customize,spec[1]..(sign<0 and "Less" or "More"),sign<0 and 235 or 291,y,46,44,sign<0 and "−" or "+")
+			b.Activated:Connect(function()
+				values[spec[1]]=math.clamp(values[spec[1]]+sign*.05,spec[4],spec[5])
+				update()
+			end)
+		end
+	end
+	local apply=btn(customize,"ApplyShape",16,268,322,44,"",accent)
+	edit.Activated:Connect(function()
+		if loading or not preview then return end
+		chosen=nil
+		for _,o in ipairs(rows) do o.Text="" end
+		values={}
+		for _,spec in ipairs(specs) do values[spec[1]]=preview.resolved[spec[1]] or 1 end
+		apply.Text=glass.english and "Apply" or "Áp dụng"
+		update()
+		pop(customize)
+	end)
+	apply.Activated:Connect(function()
+		if not preview or loading then return end
+		local look=snapshot(preview,"adjusted:"..wearID,preview.entry.title)
+		look.original=false
+		for key,value in pairs(values) do look.base[key]=value end
+		if chosen then
+			for _,key in ipairs({"Head","Torso","LeftArm","RightArm","LeftLeg","RightLeg"}) do look.base[key.."Color"]=chosen end
+			if look.source then look.source=table.clone(look.source) look.source.meshes=nil end
+		end
+		shop.dismiss()
+		show(previousTab)
+		wear(look)
+	end)
+	local first=btn(auto,"StartupLook",16,64,322,48,"")
+	local period=btn(auto,"CycleTime",16,122,322,48,"")
+	local title=text(auto,"AutoTitle",24,184,306,60,"",13,muted)
+	title.TextWrapped=true
+	local done=btn(auto,"ConfirmAuto",16,268,322,44,"",accent)
+	local looks,index,rate
+	local times={0,30,60,180}
+	local function paint()
+		local en=glass.english
+		local off=en and "Off" or "Tắt"
+		first.Text=(en and "On start · " or "Khi mở · ")..(looks[index] and looks[index].title or off)
+		period.Text=(en and "Cycle · " or "Đổi bộ · ")..(rate==1 and off or times[rate].." s")
+		title.Text=#looks==0 and (en and "Save an outfit first" or "Hãy lưu một bộ trước") or ""
+		done.Text=en and "Done" or "Xong"
+	end
+	cycle.Activated:Connect(function()
+		looks={}
+		for _,v in pairs(pinned) do if v.saved then table.insert(looks,v) end end
+		table.sort(looks,function(a,b) return a.number<b.number end)
+		index=0
+		for i,v in ipairs(looks) do if v.id==shop.autoLook then index=i end end
+		rate=table.find(times,shop.interval or 0) or 1
+		paint()
+		pop(auto)
+	end)
+	first.Activated:Connect(function() index=(index+1)%(#looks+1) paint() end)
+	period.Activated:Connect(function()
+		if #looks<2 then title.Text=glass.english and "Save two outfits" or "Cần hai bộ đã lưu" return end
+		rate=rate%#times+1
+		paint()
+	end)
+	done.Activated:Connect(function()
+		shop.autoLook=looks[index] and looks[index].id or nil
+		shop.interval=rate>1 and times[rate] or nil
+		shop.elapsed=0
+		shop.persist()
+		shop.dismiss()
+	end)
 end
 
 function shop.mountMenus()
@@ -7056,9 +7198,11 @@ function shop.mountMenus()
 	local prefs=sys
 	local tools=btn(prefs,"AvatarOptions",0,0,130,40,"Avatar")
 	local inspect=btn(avatar,"InspectLook",16,60,322,44,"")
-	local revert=btn(avatar,"PreviousLook",16,112,322,44,"")
+	local revert=btn(avatar,"PreviousLook",16,112,157,44,"")
+	local forward=btn(avatar,"ForwardLook",181,112,157,44,"")
+	local edit=btn(avatar,"AdjustLook",16,216,157,44,"")
+	local cycle=btn(avatar,"CycleLooks",181,216,157,44,"")
 	local mode=btn(avatar,"RenderMode",16,164,322,44,"")
-	local wheel=btn(avatar,"WheelMode",16,216,322,44,"")
 	local reapply=btn(avatar,"Reapply",16,268,322,44,"",accent)
 	local lang=btn(prefs,"Scale",0,0,130,40,"")
 	local opacity=btn(prefs,"Opacity",0,0,130,40,"")
@@ -7105,6 +7249,7 @@ function shop.mountMenus()
 		shade.Visible=false
 		about.Visible=false
 		avatar.Visible=false
+		if shop.hideExtra then shop.hideExtra() end
 		codePanel.Visible=false
 	end
 	local function pop(card)
@@ -7117,10 +7262,14 @@ function shop.mountMenus()
 		tools.Text="Avatar"
 		inspect.Text=en and "View in Roblox" or "Xem trong Roblox"
 		revert.Text=en and "Previous look" or "Bộ trước"
-		revert.Active=shop.previous~=nil
-		revert.TextTransparency=shop.previous and 0 or .55
+		revert.Active=#shop.past>0
+		revert.TextTransparency=#shop.past>0 and 0 or .55
+		forward.Text=en and "Next look" or "Bộ sau"
+		forward.Active=#shop.future>0
+		forward.TextTransparency=#shop.future>0 and 0 or .55
+		edit.Text=en and "Customize" or "Tùy chỉnh"
+		cycle.Text=en and "Auto wear" or "Tự mặc"
 		mode.Text=shop.visualOnly and (en and "Display · Visual only" or "Hiển thị · Mẫu riêng") or (en and "Display · Auto" or "Hiển thị · Tự động")
-		wheel.Text=shop.manualWheel and "Emote · Studio" or "Emote · Roblox"
 		reapply.Text=en and "Reapply" or "Mặc lại"
 		reapply.Active=preview~=nil
 		reapply.TextTransparency=preview and 0 or .55
@@ -7129,12 +7278,6 @@ function shop.mountMenus()
 	mode.Activated:Connect(function()
 		shop.visualOnly=not shop.visualOnly
 		shop.denied=nil
-		labels()
-		shop.persist()
-	end)
-	wheel.Activated:Connect(function()
-		shop.manualWheel=not shop.manualWheel
-		shop.syncWheel()
 		labels()
 		shop.persist()
 	end)
@@ -7148,27 +7291,30 @@ function shop.mountMenus()
 		if d then d:Destroy() end
 		if ok then fold() else inspect.Text=glass.english and "Unavailable" or "Chưa hỗ trợ" end
 	end)
-	local function restore(previous)
-		if closing or loading or (previous and not shop.previous) or (not previous and not preview) then return end
+	local function restore(stack,other)
+		if closing or loading or (stack and #stack==0) or (not stack and not preview) then return end
 		local before=preview
-		local look=previous and shop.previous or snapshot(preview,"retry",preview.entry.title)
-		if not previous then
-			look.restoreEntry,look.restoreKey=preview.entry,preview.savedKey
-			look.transient=true
-			shop.denied=nil
+		local current
+		if before then
+			current=snapshot(before,"retry",before.entry.title)
+			current.restoreEntry,current.restoreKey=before.entry,before.savedKey
+			current.transient=true
 		end
+		local look=stack and stack[#stack] or current
 		shop.dismiss()
 		show(previousTab)
 		wear(look)
-		if not previous then look.base:Destroy()
-		elseif preview and preview~=before and shop.previous==look then
-			shop.previous=nil
+		if stack and preview and preview~=before and stack[#stack]==look then
+			table.remove(stack)
 			look.base:Destroy()
-		end
+			if current then shop.pushLook(other,current) end
+		elseif current then current.base:Destroy() end
 	end
-	revert.Activated:Connect(function() restore(true) end)
-	reapply.Activated:Connect(function() restore(false) end)
-	local naming=sheet("SaveLook","Đặt tên bộ đồ")
+	revert.Activated:Connect(function() restore(shop.past,shop.future) end)
+	forward.Activated:Connect(function() restore(shop.future,shop.past) end)
+	reapply.Activated:Connect(function() restore() end)
+	shop.extraOptions(sheet,pop,edit,cycle)
+	local naming=sheet	local naming=sheet("SaveLook","Đặt tên bộ đồ")
 	local outfitName=ui("TextBox",naming,{Name="OutfitName",Text="",ClearTextOnFocus=false,Font=Enum.Font.Gotham,
 		PlaceholderText="Tên bộ đồ",TextSize=14,TextColor3=ink,PlaceholderColor3=muted,BorderSizePixel=0,
 		BackgroundColor3=glass.white,ClipsDescendants=true},17)
@@ -7268,7 +7414,8 @@ function shop.mountMenus()
 	function shop.openAbout()
 		local p=preview
 		local label=glass.english and "Original" or "Nhân vật gốc"
-		if p and p.fit then label=glass.english and "Local · Character" or "Trực tiếp · Nhân vật"
+		if p and p.fit and p.meshCount then label=(glass.english and "Local · Mesh" or "Trực tiếp · Lưới").." × "..p.meshCount
+		elseif p and p.fit then label=glass.english and "Local · Character" or "Trực tiếp · Nhân vật"
 		elseif p and p.applied then label=glass.english and "Direct · Humanoid" or "Trực tiếp · Humanoid"
 		elseif p and p.native then label=glass.english and "Direct clothing" or "Trang phục trực tiếp"
 		elseif p and p.present then label=glass.english and "Scene lighting" or "Ánh sáng trong game"
@@ -7367,7 +7514,7 @@ function shop.mountMenus()
 			if old==word then table.remove(shop.recent,i) break end
 		end
 		table.insert(shop.recent,1,word)
-		shop.recent[11]=nil
+		shop.recent[31]=nil
 		shop.persist()
 	end
 	local defaults={"Y2K","Streetwear","Coquette","Preppy","Emo","Black","áo hoodie","quần jean","tóc đen","animation","emote"}
@@ -7466,185 +7613,15 @@ function shop.mountMenus()
 end
 shop.mountMenus()
 
-do
-	local toggle=btn(gui,"EmoteButton",0,0,52,52,"Emote",accent)
-	toggle.TextSize=12
-	toggle.Visible=false
-	local tray=rect(gui,"EmoteMenu",0,0,248,276,slate,24)
-	tray.Active=true
-	tray.Visible=false
-	tray.ZIndex=5
-	glass.panel(tray,.035)
-	local heading=text(tray,"EmoteHeading",16,6,164,44,"Emote",17)
-	local dismiss=btn(tray,"CloseEmotes",196,6,44,44,"",tile)
-	glass.icon(dismiss,"close",0,0)
-	local add=btn(tray,"AddEmotes",10,218,228,48,"+  Catalog",tile)
-	local wheel=btn(tray,"OpenWheel",10,218,108,48,"Roblox",tile)
-	wheel.TextSize=12
-	add.TextSize=12
-	wheel.Activated:Connect(function()
-		if shop.syncWheel() and pcall(function() game:GetService("GuiService"):SetEmotesMenuOpen(true) end) then
-			tray.Visible=false
-		else
-			heading.Text=glass.english and "Unavailable" or "Chưa hỗ trợ"
-		end
-	end)
-	local list=ui("ScrollingFrame",tray,{Name="EmoteList",BackgroundTransparency=1,BorderSizePixel=0,
-		ScrollingDirection=Enum.ScrollingDirection.Y,ScrollBarThickness=3,CanvasPosition=Vector2.new(0,0)})
-	glass.scroll(list)
-	local rows={}
-	function glass.emoteError()
-		if opener.Visible then toggle.Text=glass.english and "Retry" or "Thử lại" end
-	end
-	local function anchor(size)
-		local x=math.max(6,size.X-66)
-		local y=math.clamp(84,6,math.max(6,size.Y-58))
-		if math.abs(buttonX-x)<64 and math.abs(buttonY-y)<64 then
-			y=math.max(6,size.Y-70)
-			if math.abs(buttonY-y)<64 then x=6 end
-		end
-		return x,y
-	end
-	local function layout()
-		local size=gui.AbsoluteSize
-		if not toggle.Visible then return end
-		local x,y=anchor(size)
-		place(toggle,x,y,52,52)
-		local w=math.min(248,math.max(132,size.X-80))
-		local h=math.clamp(size.Y-12,174,332)
-		local left=if x>64 then x-w-8 else x+60
-		place(tray,math.max(6,left),math.clamp(y-48,6,math.max(6,size.Y-h-6)),w,h)
-		place(dismiss,w-52,6,44,44)
-		place(heading,14,6,w-72,44)
-		place(list,10,56,w-20,h-122)
-		wheel.Visible=not shop.manualWheel
-		local width=wheel.Visible and (w-26)/2 or w-20
-		place(add,10,h-58,width,48)
-		place(wheel,16+width,h-58,width,48)
-		for i,row in ipairs(rows) do place(row.button,0,(i-1)*56,w-26,48) end
-	end
-	glass.dockEmotes=function()
-		if toggle.Visible then
-			if glass.dockStep then
-				tray.Visible=false
-				local x,y=anchor(gui.AbsoluteSize)
-				toggle.Position=UDim2.fromOffset(x,y)
-				return
-			end
-			layout()
-		end
-	end
-	function glass.openStudio()
-		if panel.Visible then return end
-		drag=nil
-		glass.stopDock()
-		tray.Visible=false
-		toggle.Visible=false
-		panel.Visible=true
-		opener.Visible=false
-		glass.depth(true)
-		if glass.reopen then glass.reopen() end
-		task.defer(function() if panel.Visible and not closing then glass.repaint() end end)
-	end
-	function glass.foldEmotes()
-		tray.Visible=false
-		toggle.Visible=false
-		for _,e in pairs(pinned) do
-			if e.kind=="EmoteAnimation" and e.quick then
-				toggle.Visible=true
-				layout()
-				break
-			end
-		end
-	end
-	local function active(p)
-		return p and (p.quickId or (not p.muteEmote and p.emote))
-	end
-	local function choose(e,inside)
-		if not e or (not inside and not opener.Visible) or loading or closing or not player.Character then return end
-		local p=preview
-		local stop=active(p)==e.assetId and not (p.errors and p.errors.Emote)
-		if forceStatic and not stop then
-			if inside then status(glass.english and "Disable still pose" or "Tắt dáng tĩnh",true) return end
-			heading.Text=glass.english and "Disable still pose" or "Tắt dáng tĩnh"
-			return
-		end
-		if stop and p.returnOriginal then
-			clearPreview()
-		elseif stop and p.returnDirect then
-			local previous=snapshot(p,"direct:restore",p.entry.title)
-			previous.transient=true
-			previous.restoreEntry,previous.restoreKey=p.entry,p.savedKey
-			wear(previous)
-			previous.base:Destroy()
-		elseif p and (stop or (p.emoteNames and p.emoteNames[e.assetId])) then
-			p.sequence=(p.sequence or 0)+1
-			if p.current=="Emote" then p.current=nil end
-			local old=p.tracks.Emote
-			if old then shop.stopTrack(old) old:Destroy() end
-			p.tracks.Emote,p.errors.Emote=nil,nil
-			p.muteEmote=true
-			p.quickId=if stop then nil else e.assetId
-		else
-			local temp
-			if p then temp=snapshot(p,"quick:emote",p.entry.title)
-			else
-				local char=player.Character
-				local ok,d,_,account=pcall(shop.selfDescription,char)
-				if not ok or char~=player.Character or preview or closing or not opener.Visible or not tray.Visible then
-					if ok then d:Destroy() end
-					heading.Text=glass.english and "Try again" or "Thử lại"
-					return
-				end
-				temp={saved=true,base=d,id="quick:emote",title="Emote",original=true,fromAccount=account,
-					source=shop.captureStyle(player.Character,true),items={}}
-			end
-			temp.transient=true
-			wear(temp,e.assetId)
-			temp.base:Destroy()
-			if not preview or preview.quickId~=e.assetId then
-				heading.Text=glass.english and "Unavailable" or "Chưa phát được"
-				return
-			end
-		end
-		if inside then refresh() end
-		tray.Visible=false
-		if not (preview and preview.errors and preview.errors.Emote) then toggle.Text="Emote" end
-	end
-	glass.chooseEmote=choose
-	local function display()
-		local saved=shop.shortcuts()
-		table.sort(saved,function(a,b) return a.title<b.title end)
-		heading.Text=#saved==0 and (glass.english and "Pin an emote" or "Ghim emote trước") or "Emote"
-		for i=1,math.max(#saved,#rows) do
-			local row=rows[i]
-			if not row then
-				row={button=btn(list,"EmoteSlot"..i,0,0,1,48,"",tile)}
-				rows[i]=row
-				glass.tap(row.button,function() choose(row.entry) end)
-			end
-			row.entry=saved[i]
-			row.button.Visible=row.entry~=nil
-			if row.entry then
-				local playing=active(preview)==row.entry.assetId and not (preview.errors and preview.errors.Emote)
-				row.button.Text=(playing and (glass.english and "Stop · " or "Dừng · ") or "")..row.entry.title
-				highlight(row.button,playing)
-			end
-		end
-		list.CanvasSize=UDim2.fromOffset(0,math.max(0,#saved*56-8))
-		layout()
-		tray.Visible=true
-	end
-	toggle.Activated:Connect(function()
-		if tray.Visible then tray.Visible=false else display() end
-	end)
-	dismiss.Activated:Connect(function() tray.Visible=false end)
-	add.Activated:Connect(function()
-		glass.openStudio()
-		show("catalog")
-		input.Text=""
-		shop.selectGroup(19)
-	end)
+function glass.openStudio()
+	if panel.Visible then return end
+	drag=nil
+	glass.stopDock()
+	panel.Visible=true
+	opener.Visible=false
+	glass.depth(true)
+	if glass.reopen then glass.reopen() end
+	task.defer(function() if panel.Visible and not closing then glass.repaint() end end)
 end
 
 function shop.mountMotion()
@@ -7766,6 +7743,7 @@ local function initialRows()
 		shop.syncWheel()
 		shop.resize()
 		shop.scaleLabel()
+		if shop.autoLook and wearID==0 and player.Character then shop.autoWear(pinned[shop.autoLook]) end
 		if tab=="picks" then shop.collection() else refresh() end
 	end)
 	task.defer(function()
@@ -7897,7 +7875,8 @@ local function configureGraphics()
 		end
 		finished,closing=true,true
 		shop.restoreWheel()
-		if shop.previous then shop.previous.base:Destroy() shop.previous=nil end
+		shop.emptyLooks(shop.past)
+		shop.emptyLooks(shop.future)
 		shop.suspend()
 		worker:Disconnect()
 		glass.stopDock()
@@ -7926,6 +7905,7 @@ local function configureGraphics()
 		end)
 	end
 	worker=run.Heartbeat:Connect(function(dt)
+		shop.tickCycle(dt)
 		frames,seconds=frames+1,seconds+dt
 		if seconds>=1 then
 			fps=math.floor(frames/seconds+0.5)
