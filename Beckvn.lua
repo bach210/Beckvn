@@ -749,6 +749,7 @@ local function dock(x,y)
 	buttonX=math.clamp(x,6,math.max(6,size.X-58))
 	buttonY=math.clamp(y,6,math.max(6,size.Y-58))
 	opener.Position=UDim2.fromOffset(buttonX,buttonY)
+	if glass.dockEmotes then glass.dockEmotes() end
 end
 local touch=Enum.UserInputType.Touch
 local mouse=Enum.UserInputType.MouseButton1
@@ -828,7 +829,7 @@ local ended=inputService.InputEnded:Connect(function(ev)
 	if drag.frame or drag.header then drag=nil return end
 	local tap=not drag.dragged and dx*dx+dy*dy<49 and ev.UserInputState~=Enum.UserInputState.Cancel
 	drag=nil
-	if tap and gui.Enabled and opener.Visible then panel.Visible=true opener.Visible=false glass.depth(true) if glass.reopen then glass.reopen() end if glass.repaint then glass.repaint() end end
+	if tap and gui.Enabled and opener.Visible then glass.openStudio() end
 end)
 local blurred=inputService.WindowFocusReleased:Connect(function() drag=nil end)
 local logo=rect(panel,"Logo",16,12,40,40,ink,20)
@@ -1063,12 +1064,21 @@ for i,b in ipairs(nav) do
 	glass.say(b,"")
 end
 local closet=rect(right,"Closet",0,46,490,262)
-local input=ui("TextBox",closet,{Name="Keyword",Text="",PlaceholderText="Tên, ID, @user",
+-- Catalog/server search and closet shelves occupy the same rectangle.
+-- Switch their parents atomically, including decorations and touch targets.
+shop.browsing=rect(closet,"SearchPage",0,0,1,1)
+shop.library=rect(closet,"ClosetPage",0,0,1,1)
+for _,page in ipairs({shop.browsing,shop.library}) do
+	page.Size=UDim2.fromScale(1,1)
+	page.ClipsDescendants=true
+end
+shop.library.Visible=false
+local input=ui("TextBox",shop.browsing,{Name="Keyword",Text="",PlaceholderText="Tên, ID, @user",
 	Font=Enum.Font.Gotham,TextSize=14,TextColor3=ink,PlaceholderColor3=muted,
 	BackgroundColor3=slate,ClearTextOnFocus=false,BorderSizePixel=0},22)
 input.TextXAlignment=Enum.TextXAlignment.Left
 shop.padding=ui("UIPadding",input,{PaddingLeft=UDim.new(0,15),PaddingRight=UDim.new(0,12)})
-shop.erase=text(closet,"ClearKeyword",0,0,38,38,"",12,ink,tile)
+shop.erase=text(shop.browsing,"ClearKeyword",0,0,38,38,"",12,ink,tile)
 shop.erase.BackgroundTransparency=1
 shop.erase.ZIndex=3
 shop.eraseDisc=rect(shop.erase,"ClearDisc",8,8,22,22,rgb(222,221,229),11)
@@ -1081,9 +1091,9 @@ function shop.syncField()
 	shop.padding.PaddingRight=UDim.new(0,filled and 40 or 12)
 end
 input:GetPropertyChangedSignal("Text"):Connect(shop.syncField)
-local search=btn(closet,"Search",0,0,44,38,"",slate)
+local search=btn(shop.browsing,"Search",0,0,44,38,"",slate)
 glass.icon(search,"search",0,0)
-local sortButton=btn(closet,"Sort",0,0,112,36,"",tile)
+local sortButton=btn(shop.browsing,"Sort",0,0,112,36,"",tile)
 shop.sortTitle=text(sortButton,"SortName",35,0,77,38,"Bộ lọc",13)
 shop.sortTitle.TextXAlignment=Enum.TextXAlignment.Center
 glass.icon(sortButton,"filter",-40,0)
@@ -1116,14 +1126,14 @@ function shop.segment(button,on)
 	glass.paint(button,"TextColor3",on and ink or muted)
 	button.Font=on and Enum.Font.GothamBold or Enum.Font.GothamMedium
 end
-shop.shelfGlass=shop.liquid(closet,"ShelfGlass")
+shop.shelfGlass=shop.liquid(shop.library,"ShelfGlass")
 local savedLabels={"Đề xuất","Đã lưu","Đã thử","Đang mặc"}
 local shelves={}
 for i,kind in ipairs(savedLabels) do
-	shelves[i]=btn(closet,"Shelf"..i,0,0,100,35,kind,slate)
+	shelves[i]=btn(shop.library,"Shelf"..i,0,0,100,35,kind,slate)
 	shelves[i].TextSize=13
 end
-local strip=ui("ScrollingFrame",closet,{Name="Categories",BackgroundTransparency=1,BorderSizePixel=0,
+local strip=ui("ScrollingFrame",shop.browsing,{Name="Categories",BackgroundTransparency=1,BorderSizePixel=0,
 	ScrollBarThickness=2,ScrollBarImageColor3=lilac,ScrollingDirection=Enum.ScrollingDirection.X,
 	CanvasSize=UDim2.fromOffset(0,0),CanvasPosition=Vector2.new(0,0),Active=true,ClipsDescendants=true})
 do
@@ -1153,12 +1163,21 @@ do
 		end
 	end
 end
-local grid=ui("ScrollingFrame",closet,{Name="Results",BorderSizePixel=0,BackgroundTransparency=1,
+local grid
+do
+	local function resultsFrame(page,id)
+		local list=ui("ScrollingFrame",page,{Name=id,BorderSizePixel=0,BackgroundTransparency=1,
 	ScrollingDirection=Enum.ScrollingDirection.Y,ScrollBarThickness=4,ScrollBarImageColor3=lilac,
 	CanvasSize=UDim2.fromOffset(0,0),CanvasPosition=Vector2.new(0,0),Active=true,ClipsDescendants=true})
-glass.scroll(grid)
+		glass.scroll(list)
+		return list
+	end
+	shop.searchGrid=resultsFrame(shop.browsing,"Results")
+	shop.savedGrid=resultsFrame(shop.library,"ClosetResults")
+	grid=shop.searchGrid
+end
 local more=btn(grid,"More",2,0,300,38,"Xem thêm",slate)
-local empty=text(closet,"Empty",4,46,290,120,"",14,muted)
+local empty=text(shop.blank,"Empty",4,46,290,120,"",13,muted)
 empty.TextWrapped=true
 empty.TextXAlignment=Enum.TextXAlignment.Center
 local cards={}
@@ -1172,6 +1191,7 @@ local draw
 -- Reuse only the visible rows and one row of padding on either side.
 for i=1,24 do
 	local b=btn(grid,"Item"..i,0,0,112,104,"",ink)
+	b.ClipsDescendants=true
 	glass.paint(b,"BackgroundColor3",glass.white)
 	local tint=glass.finish(gradient(b,glass.white,rgb(232,232,241)))
 	tint.Rotation=67
@@ -1404,7 +1424,7 @@ function shop.heroLayout()
 		place(price,tall and 145 or 14,tall and 38 or 274,tall and 155 or 192,18)
 	end
 	if shop.framePortrait then shop.framePortrait() end
-	if shop.selfView.Parent~=hero then place(shop.selfView,75,54,204,154) end
+	if shop.selfView.Parent~=hero then shop.layoutName() end
 end
 local function fit()
 	drag=nil
@@ -1468,9 +1488,9 @@ local function fit()
 	place(shop.blank,tall and 16 or 252,tall and 396 or 204,rw,tall and 230 or 208)
 	shop.blank.ZIndex=3
 	local cx,cy=rw/2,tall and 115 or 104
-	place(shop.blankIcon,cx-20,cy-67,40,40)
-	place(shop.blankTitle,cx-106,cy-21,212,32)
-	place(shop.blankAction,cx-85,cy+23,170,41)
+	place(shop.blankIcon,cx-20,cy-88,40,40)
+	place(shop.blankTitle,cx-106,cy-40,212,32)
+	place(shop.blankAction,cx-85,cy+46,170,44)
 	shop.heroLayout()
 	place(right,tall and 16 or 252,tall and 254 or 64,rw,tall and 380 or 356)
 	layoutWidth=rw
@@ -1497,7 +1517,7 @@ local function fit()
 	shop.revealGroup()
 	gridH=shop.gridHeight-(strip.Visible and 42 or 0)
 	place(grid,0,strip.Visible and 88 or 46,rw,gridH)
-	place(empty,16,94,rw-32,106)
+	place(empty,12,cy-1,rw-24,38)
 	for _,c in ipairs(cards) do
 		place(c.pic,(cardW-82)/2,3,82,rowH-49)
 		place(c.title,10,rowH-47,cardW-20,18)
@@ -1616,9 +1636,7 @@ local function scrollY()
 end
 local drawing=false
 local lastRow=-1
-draw=function()
-	if drawing or not closet.Visible then return end
-	drawing=true
+function shop.drawCards()
 	local rows=math.ceil(#visible/columns)
 	local first=math.max(0,math.floor(scrollY()/rowH+.001)-1)
 	lastRow=first
@@ -1692,11 +1710,21 @@ draw=function()
 		shop.canvasHeight=height
 		grid.CanvasSize=UDim2.fromOffset(0,height)
 	end
+	grid.Visible=#visible>0 or (busy and tab=="catalog")
 	empty.Visible=#visible==0 and not (busy and tab=="catalog")
+end
+draw=function()
+	if drawing or not closet.Visible then return end
+	drawing=true
+	local ok,reason=pcall(shop.drawCards)
 	drawing=false
+	if not ok then
+		grid.Visible=false
+		issue("Tủ đồ",reason)
+	end
 end
 function shop.updateEmpty()
-	glass.say(shop.blankAction,tab=="catalog" and "Xóa bộ lọc" or (tab=="server" and input.Text~="" and "Xem tất cả" or "Mở Catalog"))
+	glass.say(shop.blankAction,tab=="catalog" and (failed and "Thử lại" or "Xóa bộ lọc") or (tab=="server" and input.Text~="" and "Xem tất cả" or "Mở Catalog"))
 end
 function shop.name(e)
 	if e.component or (e.saved and not e.custom) then return glass.translate(e.title) end
@@ -1707,7 +1735,7 @@ local function refresh(starting)
 	glass.say(shop.splitButton,shop.split and "Trở lại" or (selected.assetId and "Tương tự" or "Tách bộ"))
 	local noMatch=#visible==0
 	hero.Visible=true
-	shop.blank.Visible=noMatch
+	shop.blank.Visible=noMatch and not ((busy or starting) and tab=="catalog")
 	if noMatch then
 		local waiting=tab=="catalog" and (busy or starting)
 		glass.say(shop.blankTitle,waiting and "Catalog" or (tab=="picks" and "Tủ đồ" or (tab=="server" and "Máy chủ" or "Chưa có kết quả")))
@@ -1761,7 +1789,7 @@ for _,c in ipairs(cards) do
 		if event.UserInputType==touch or event.UserInputType==mouse then pressed=slot.entry end
 	end)
 	glass.tap(slot.button,function()
-		if not pressed or pressed==slot.entry then selectEntry(slot.entry) end
+		if slot.button.Visible and slot.button.Parent==grid and (not pressed or pressed==slot.entry) then selectEntry(slot.entry) end
 		pressed=nil
 	end)
 end
@@ -1775,6 +1803,21 @@ shuffle.Activated:Connect(function()
 end)
 -- Use the animation objects supplied with the generated rig. Catalog asset IDs
 -- can refer to packages rather than clips. Never target the player's Animator.
+-- Bookmarks and outfit slots are independent. Register names on the private
+-- HumanoidDescription so switching favorites does not rebuild the outfit.
+function shop.registerEmotes(p,desc)
+	local names,ids={},{}
+	for _,e in pairs(pinned) do
+		if e.kind=="EmoteAnimation" and e.assetId then
+			local name="Studio"..tostring(e.assetId)
+			names[name]={e.assetId}
+			ids[e.assetId]=name
+		end
+	end
+	if not next(names) then return end
+	if p.emote then names.BhubPreview={p.emote} end
+	if pcall(function() desc:SetEmotes(names) end) then p.emoteNames=ids end
+end
 function shop.motionFields(p,desc)
 	p.fields={}
 	p.mood=desc.MoodAnimation and desc.MoodAnimation>0
@@ -1850,7 +1893,7 @@ function shop.movement(p)
 		if p.fields.Walk then return "Walk" end
 		return "Run"
 	end
-	if p.emote then return "Emote" end
+	if p.quickId or (p.emote and not p.muteEmote) then return "Emote" end
 	return "Idle"
 end
 function shop.motionError(p,key)
@@ -1858,6 +1901,7 @@ function shop.motionError(p,key)
 	p.errors[key]=true
 	shop.stopTrack(p.tracks[key])
 	if p.current~=key then return end
+	if p.quickId and glass.emoteError then glass.emoteError() end
 	if p.notice then p.notice("Roblox chưa phát được động tác này.")
 	else status("Chưa phát được "..key.." · Giữ dáng gốc",true) end
 end
@@ -1871,10 +1915,11 @@ function shop.playMotion(p,key,dt)
 		if key and not p.errors[key] then
 			local seq=p.sequence
 			if key=="Emote" and not p.tracks[key] then
+				local name=p.quickId and p.emoteNames[p.quickId] or "BhubPreview"
 				task.defer(function()
 					if p.ended or seq~=p.sequence then return end
 					local ok,track=pcall(function()
-						if not p.actor:PlayEmoteAsync("BhubPreview") then return end
+						if not p.actor:PlayEmoteAsync(name) then return end
 						for _,tr in ipairs(p.animator:GetPlayingAnimationTracks()) do
 							local known=false
 							for _,existing in pairs(p.tracks) do if tr==existing then known=true break end end
@@ -2131,7 +2176,13 @@ function shop.fitAccessories(model)
 		end
 	end
 	for _,joint in ipairs(model:GetDescendants()) do
-		if joint:IsA("JointInstance") or joint:IsA("WeldConstraint") then
+		if joint:IsA("RigidConstraint") then
+			local a,b=joint.Attachment0,joint.Attachment1
+			if a and b and a.Parent and b.Parent then
+				if a.Parent.Parent~=model then a,b=b,a end
+				if a.Parent.Parent==model and b.Parent.Parent~=model then rigid[b.Parent]=true end
+			end
+		elseif joint:IsA("JointInstance") or joint:IsA("WeldConstraint") then
 			local body,h=joint.Part0,joint.Part1
 			if body and h then
 				if body.Parent~=model then body,h=h,body end
@@ -2151,10 +2202,22 @@ function shop.fitAccessories(model)
 	for _,accessory in ipairs(model:GetChildren()) do
 		if accessory:IsA("Accessory") then
 			local h=accessory:FindFirstChild("Handle")
-			if h and h:IsA("BasePart") and not rigid[h] and not h:FindFirstChildOfClass("WrapLayer") then
+			if h and h:IsA("BasePart") and h:FindFirstChildOfClass("WrapLayer") then
+				-- Keep generated cages and their sockets in both portrait and scene
+				-- clones. This model has never been parented to the game.
+				model.Archivable=true
+				accessory.Archivable=true
+				h.Archivable=true
+				for _,v in ipairs(h:GetChildren()) do
+					if v:IsA("WrapLayer") or v:IsA("Attachment") then v.Archivable=true end
+				end
+			end
+			if h and h:IsA("BasePart") and not rigid[h] then
+				-- WrapLayer handles also need the authored socket. The cage alone
+				-- cannot move a free handle when the torso changes pose.
 				for _,a in ipairs(h:GetChildren()) do
 					local mount=sockets[a.Name]
-					if mount and a:IsA("Attachment") then
+					if mount and a:IsA("Attachment") and not a:IsA("Bone") then
 						h.CFrame=mount.Parent.CFrame*mount.CFrame*a.CFrame:Inverse()
 						local weld=Instance.new("Weld")
 						weld.Name="AccessoryWeld"
@@ -2384,8 +2447,32 @@ function shop.headMounts(char,visit)
 		visit(key,head,h,weld,front)
 	end
 end
+function shop.meshKey(part,model)
+	if not part:IsA("MeshPart") or not part.MeshId or part.MeshId=="" then return end
+	local parent=part.Parent
+	if parent==model and part.Name~="HumanoidRootPart" then return part.Name.."|"..part.MeshId end
+	if parent and parent:IsA("Accessory") and parent.Parent==model then
+		return "Accessory|"..parent.Name.."|"..part.MeshId
+	end
+end
 function shop.captureStyle(char,original)
-	local style={fabric=shop.readFabric(char,original),fittings={}}
+	local hum=char:FindFirstChildOfClass("Humanoid")
+	local style={fabric=shop.readFabric(char,original),fittings={},rigType=hum and hum.RigType}
+	-- A game's current mesh finish can differ from the account description.
+	style.meshes={}
+	for _,part in ipairs(char:GetDescendants()) do
+		local key=shop.meshKey(part,char)
+		if key then
+			local surface=part:FindFirstChildOfClass("SurfaceAppearance")
+			if surface then
+				surface=surface:Clone()
+				if surface then surface:ClearAllChildren() end
+			end
+			if style.meshes[key]~=nil then style.meshes[key]=false
+			else style.meshes[key]={texture=part.TextureID,color=part.Color,material=part.Material,
+				reflectance=part.Reflectance,surface=surface} end
+		end
+	end
 	shop.headMounts(char,function(key,head,h,weld,front)
 		local delta=front and weld.C0*weld.C1:Inverse() or weld.C1*weld.C0:Inverse()
 		-- Ambiguous duplicates or implausibly remote handles use the outfit's own sockets.
@@ -2432,6 +2519,28 @@ function shop.selfDescription(char)
 	return d,h.RigType,fromAccount
 end
 function shop.applyStyle(model,source,items)
+	if source and source.meshes then
+		for _,part in ipairs(model:GetDescendants()) do
+			local key=shop.meshKey(part,model)
+			local data=key and source.meshes[key]
+			if data then
+				pcall(function()
+					if data.texture and data.texture~="" then part.TextureID=data.texture end
+					if data.color then part.Color=data.color end
+					if data.material then part.Material=data.material end
+					if data.reflectance then part.Reflectance=data.reflectance end
+					if data.surface then
+						local skin=data.surface:Clone()
+						if skin then
+							local old=part:FindFirstChildOfClass("SurfaceAppearance")
+							if old then old:Destroy() end
+							skin.Parent=part
+						end
+					end
+				end)
+			end
+		end
+	end
 	if source and source.fittings and next(source.fittings) then
 		local sameHead=true
 		for _,item in ipairs(items) do
@@ -2464,6 +2573,16 @@ function shop.applyStyle(model,source,items)
 			end
 		end
 	end
+end
+-- Keep the source rig unless a newly added item requires an R15 body.
+function shop.lookRig(source,items)
+	if not source or source.rigType~=Enum.HumanoidRigType.R6 then return nil end
+	for _,item in ipairs(items) do
+		local spec=shop.types[item.kind]
+		if (spec and spec[5]) or item.kind=="Shoes" or item.kind=="DynamicHead" or item.kind=="HeadPack"
+			or item.kind=="Animations" or item.kind:match("Animation$") then return nil end
+	end
+	return Enum.HumanoidRigType.R6
 end
 local function buildLook(p,entry)
 	local items={}
@@ -2534,7 +2653,8 @@ local function buildLook(p,entry)
 			local live=other and other.Character
 			if live then
 				local style=shop.captureStyle(live)
-				entry.fabric,entry.fittings=style.fabric,style.fittings
+				entry.fabric,entry.fittings,entry.rigType=style.fabric,style.fittings,style.rigType
+				entry.meshes=style.meshes
 			end
 		end
 		p.source=entry.fabric and table.clone(entry) or entry
@@ -2548,6 +2668,8 @@ local function buildLook(p,entry)
 	if p.native then
 		local hum=p.char:FindFirstChildOfClass("Humanoid")
 		p.rigType=hum and hum.RigType
+	else
+		p.rigType=shop.lookRig(p.source,items)
 	end
 	p.working=p.base:Clone()
 	local desc=assemble(p.working,items)
@@ -2633,6 +2755,11 @@ for _,side in ipairs({"Left","Right"}) do
 	end
 end
 shop.poseChain=skeleton
+shop.r6Chain={
+	{"Torso","HumanoidRootPart","Root","LowerTorso"},{"Head","Torso","Neck","Head"},
+	{"Left Arm","Torso","LeftShoulder","LeftUpperArm"},{"Right Arm","Torso","RightShoulder","RightUpperArm"},
+	{"Left Leg","Torso","LeftHip","LeftUpperLeg"},{"Right Leg","Torso","RightHip","RightUpperLeg"}
+}
 local function rootOf(m)
 	if not m then return nil end
 	for _,key in ipairs({"HumanoidRootPart","LowerTorso","Torso","UpperTorso"}) do
@@ -2752,6 +2879,7 @@ do
 					elseif e==player.Character then d,rigType=shop.selfDescription(e) end
 				else
 					d=e.base:Clone()
+					rigType=shop.lookRig(e.source,e.items)
 					assemble(d,e.items)
 				end
 				if stale() then return end
@@ -2767,7 +2895,9 @@ do
 			if rig then rig:Destroy() end
 			if d then d:Destroy() end
 			if not ok and not stale() then
-				if slot.label then glass.say(slot.label,"3D")
+				if slot.label then
+					slot.label.Visible=true
+					glass.say(slot.label,glass.english and "Preview unavailable" or "Chưa tải được mẫu")
 				else
 					release(current)
 					shop.selfState.Visible=true
@@ -2838,7 +2968,7 @@ do
 		end
 		for i,c in ipairs(cards) do
 			local e=visible[offset+i]
-			if active[e] then bindSlot(c,active[e]) active[e]=nil end
+			if e and active[e] then bindSlot(c,active[e]) active[e]=nil end
 		end
 		for _,slot in pairs(active) do free[#free+1]=slot end
 		for i,c in ipairs(cards) do
@@ -2854,6 +2984,7 @@ do
 		if e and e.saved and panel.Visible and wardrobe.Visible then
 			if not slot then
 				slot={view=ui("ViewportFrame",c.button,{Name="SavedLook",BackgroundTransparency=1,
+					Active=false,Interactable=false,Selectable=false,Visible=false,
 					BorderSizePixel=0,Ambient=rgb(179,182,194),LightColor=rgb(255,248,241),LightDirection=Vector3.new(-.45,-.58,.78)})}
 				slot.label=text(c.button,"Waiting3D",0,0,1,1,"Đang dựng",11,muted)
 				slot.label.TextXAlignment=Enum.TextXAlignment.Center
@@ -2862,6 +2993,7 @@ do
 			place(slot.view,3,1,cardW-6,rowH-35)
 			place(slot.label,3,1,cardW-6,rowH-35)
 			if slot.target~=e then
+				slot.generation=(slot.generation or 0)+1
 				release(slot)
 				slot.target=e
 				slot.label.Visible=true
@@ -2870,6 +3002,7 @@ do
 			end
 		elseif slot and slot.target then
 			jobs[slot]=nil
+			slot.generation=(slot.generation or 0)+1
 			slot.target=nil
 			release(slot)
 			slot.label.Visible=false
@@ -3254,6 +3387,7 @@ function shop.warmImages(p)
 end
 -- The pose driver stays in WorldModel. Only inert geometry enters the camera's scene.
 function shop.makeScene(p)
+	assert(p.model~=p.char and p.model~=player.Character,"Expected isolated rig")
 	assert(p.model.Archivable~=false and p.model.Clone,"Preview cannot be copied")
 	local bones={}
 	for i,v in ipairs(p.parts) do v:SetAttribute("BhubPart",i) end
@@ -3276,10 +3410,13 @@ function shop.makeScene(p)
 	rig.AutoRotate=false
 	rig.AutomaticScalingEnabled=false
 	rig.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
-	-- Only the isolated WorldModel drives the pose. Remove every link from
-	-- the display model before parenting it, even links disabled on import.
+	-- Preserve the rig hierarchy used for binding layered meshes, without
+	-- enabling any mechanical link. All motion still comes from the driver.
 	for _,v in ipairs(copy:GetDescendants()) do
-		if v:IsA("JointInstance") or v:IsA("WeldConstraint") or v:IsA("Constraint")
+		if p.layered and (v:IsA("Motor6D") or v:IsA("Weld")) and v.Part0 and v.Part1
+			and v.Part0:IsDescendantOf(copy) and v.Part1:IsDescendantOf(copy) then
+			v.Enabled=false
+		elseif v:IsA("JointInstance") or v:IsA("WeldConstraint") or v:IsA("Constraint")
 			or v:IsA("BodyMover") or v:IsA("ControllerManager") or v:IsA("BaseScript")
 			or v:IsA("Animator") or v:IsA("LuaSourceContainer") or v:IsA("Sound")
 			or v:IsA("ProximityPrompt") or v:IsA("ClickDetector") or v:IsA("LayerCollector")
@@ -3310,6 +3447,29 @@ function shop.makeScene(p)
 		assert(part.Anchored and not part.CanCollide and not part.CanTouch and not part.CanQuery)
 	end
 	local previous={}
+	local head=p.model:FindFirstChild("Head")
+	local visualHead=copy:FindFirstChild("Head")
+	local face=head and head:FindFirstChildOfClass("FaceControls")
+	local display=visualHead and visualHead:FindFirstChildOfClass("FaceControls")
+	local expression
+	if face and display then
+		local keys={}
+		for name in ("ChinRaiser ChinRaiserUpperLip Corrugator EyesLookDown EyesLookLeft EyesLookRight EyesLookUp FlatPucker "
+			.."Funneler JawDrop JawLeft JawRight LipPresser LipsTogether LowerLipSuck MouthLeft MouthRight Pucker TongueDown "
+			.."TongueOut TongueUp UpperLipSuck"):gmatch("%w+") do table.insert(keys,name) end
+		for suffix in ("BrowLowerer CheekPuff CheekRaiser Dimpler EyeClosed EyeUpperLidRaiser InnerBrowRaiser LipCornerDown "
+			.."LipCornerPuller LipStretcher LowerLipDepressor NoseWrinkler OuterBrowRaiser UpperLipRaiser"):gmatch("%w+") do
+			table.insert(keys,"Left"..suffix)
+			table.insert(keys,"Right"..suffix)
+		end
+		local last={}
+		expression=function()
+			for _,key in ipairs(keys) do
+				local value=face[key]
+				if value~=last[key] then display[key]=value last[key]=value end
+			end
+		end
+	end
 	local invalid=false
 	local function internal(part)
 		if not part or not part:IsDescendantOf(copy) then return false end
@@ -3343,9 +3503,12 @@ function shop.makeScene(p)
 		local owner=show and p.sceneCamera or nil
 		if owner then
 			local origin=p.root.CFrame.Position
+			if expression and not pcall(expression) then expression=nil end
 			for i,v in ipairs(targets) do
 				assert(v:IsDescendantOf(copy) and v.Anchored and not v.CanCollide and not v.CanTouch and not v.CanQuery,
 					"Invalid visual part")
+				-- Camera occlusion scripts may have faded a stationary display part.
+				if v.LocalTransparencyModifier~=0 then v.LocalTransparencyModifier=0 end
 				local cf=p.parts[i].CFrame+origin
 				if previous[i]~=cf then
 					v.CFrame=cf
@@ -3397,6 +3560,8 @@ local function prepare(p)
 	local rig=model:FindFirstChildOfClass("Humanoid")
 	local classic=(hum and hum.RigType==Enum.HumanoidRigType.R6) or char:FindFirstChild("Torso")~=nil
 	local head=char:FindFirstChild("Head") or root
+	local targetR6=rig and rig.RigType==Enum.HumanoidRigType.R6 or model:FindFirstChild("Torso")~=nil
+	local chain=targetR6 and shop.r6Chain or skeleton
 	local function clearance(m,h,part,r6)
 		if not h or part.Name~="HumanoidRootPart" then return 0 end
 		local leg=r6 and (m:FindFirstChild("Left Leg") or m:FindFirstChild("Right Leg"))
@@ -3404,7 +3569,7 @@ local function prepare(p)
 	end
 	local function heights()
 		local from=clearance(char,hum,root,classic)
-		local to=clearance(model,rig,anchor,false)
+		local to=clearance(model,rig,anchor,targetR6)
 		if from<=0 or to<=0 then return 0,1 end
 		return to-from,math.clamp(to/from,.04,24)
 	end
@@ -3418,7 +3583,7 @@ local function prepare(p)
 		pcall(function() rig.AutoRotate=false end)
 	end
 	p.stage="Chuẩn bị mẫu"
-	if (p.motion or p.mood) and rig then
+	if (p.motion or p.mood or p.emoteNames) and rig then
 		p.humanoid=hum
 		shop.motionSetup(p,model,rig)
 	end
@@ -3429,6 +3594,7 @@ local function prepare(p)
 			o.CanTouch=false
 			o.CanQuery=false
 			o.CastShadow=false
+			o.LocalTransparencyModifier=0
 			p.parts[#p.parts+1]=o
 		elseif o:IsA("BaseScript") or (o:IsA("Animator") and not p.animator) then
 			o:Destroy()
@@ -3442,21 +3608,21 @@ local function prepare(p)
 		if joint:IsA("Motor6D") and joint.Part1 and joint.Part0 then joints[joint.Part1]=joint end
 	end
 	local sourceJoints={}
-	if not classic then
+	if classic==targetR6 then
 		for _,v in ipairs(char:GetDescendants()) do
 			if v:IsA("Motor6D") and v.Part1 and v.Part0 then sourceJoints[v.Part1]=v end
 		end
 	end
 	local partial,rootDriven=false,false
 	p.stage="Đọc dáng"
-	for _,j in ipairs(skeleton) do
+	for _,j in ipairs(chain) do
 		local target=model:FindFirstChild(j[1])
 		local base=model:FindFirstChild(j[2])
 		local key=j[3].."RigAttachment"
 		local a=base and base:FindFirstChild(key)
 		local b=target and target:FindFirstChild(key)
 		if j[3]=="Root" and base and not a then a=base:FindFirstChild("RootAttachment") end
-		local src=char:FindFirstChild(classic and j[4] or j[1])
+		local src=char:FindFirstChild(classic~=targetR6 and j[4] or j[1])
 		local joint=joints[target]
 		local live=sourceJoints[src]
 		-- Transfer joint-space rotation, preserving the destination rig's
@@ -3468,6 +3634,8 @@ local function prepare(p)
 			links[#links+1]={base,target,src,a.Position,b.Position}
 		elseif joint and joint.Part0==base and src and src:IsA("BasePart") then
 			links[#links+1]={base,target,src,joint.C0.Position,joint.C1.Position}
+		elseif targetR6 and target and base and src and src:IsA("BasePart") then
+			links[#links+1]={base,target,src,base.CFrame:ToObjectSpace(target.CFrame).Position,Vector3.new(0,0,0)}
 		elseif not classic and target and base and target:IsA("BasePart") and base:IsA("BasePart") then
 			links[#links+1]={base,target,rest=base.CFrame:ToObjectSpace(target.CFrame)}
 			partial=true
@@ -3480,7 +3648,12 @@ local function prepare(p)
 		indices[part]=i
 		offsets[i]=anchor.CFrame:ToObjectSpace(part.CFrame)
 	end
-	local mechanics={}
+	local mechanics,mounted={},{}
+	local function follow(body,h,relative)
+		if mounted[h] then return end
+		mounted[h]=true
+		followers[#followers+1]={indices[body],indices[h],relative}
+	end
 	for _,joint in ipairs(model:GetDescendants()) do
 		if joint:IsA("JointInstance") or joint:IsA("WeldConstraint") then
 			local a,b=joint.Part0,joint.Part1
@@ -3492,24 +3665,49 @@ local function prepare(p)
 						if a==joint.Part0 then rel=joint.C0*joint.C1:Inverse()
 						else rel=joint.C1*joint.C0:Inverse() end
 					end
-					followers[#followers+1]={indices[a],indices[b],rel}
+					follow(a,b,rel)
 				end
 			end
 			if joint.Enabled then mechanics[#mechanics+1]=joint end
 			joint.Enabled=false
 		elseif joint:IsA("Constraint") then
+			if joint:IsA("RigidConstraint") then
+				local a,b=joint.Attachment0,joint.Attachment1
+				if a and b and indices[a.Parent] and indices[b.Parent] then
+					if a.Parent.Parent~=model then a,b=b,a end
+					if a.Parent.Parent==model and b.Parent.Parent~=model then
+						follow(a.Parent,b.Parent,a.CFrame*b.CFrame:Inverse())
+					end
+				end
+			end
 			if joint.Enabled then mechanics[#mechanics+1]=joint end
 			joint.Enabled=false
 		elseif joint:IsA("BodyMover") then
 			joint:Destroy()
 		end
 	end
+	-- Some catalog meshes arrive before their AccessoryWeld. Keep the
+	-- imported offset in body space if the asset supplies no socket at all.
+	for _,h in ipairs(p.parts) do
+		local acc=h.Parent
+		if acc and acc:IsA("Accessory") and h:FindFirstChildOfClass("WrapLayer") then
+			p.layered=true
+			if not mounted[h] then
+				local kind=tostring(acc.AccessoryType):match("(%w+)$")
+				local mount=({Sweater="UpperTorso",Jacket="UpperTorso",Shirt="UpperTorso",TShirt="UpperTorso",
+					Pants="LowerTorso",Shorts="LowerTorso",DressSkirt="LowerTorso",LeftShoe="LeftFoot",
+					RightShoe="RightFoot",Hair="Head"})[kind]
+				local body=mount and (model:FindFirstChild(mount) or model:FindFirstChild("Torso"))
+				if indices[body] then follow(body,h,body.CFrame:ToObjectSpace(h.CFrame)) end
+			end
+		end
+	end
 	for _,pair in ipairs(links) do
 		pair[1],pair[2]=indices[pair[1]],indices[pair[2]]
 	end
-	p.dynamic=#links==#skeleton
+	p.dynamic=#links==#chain
 	if partial then p.partial=true end
-	p.rig=classic and "R6" or (hum and "R15" or "Tùy biến")
+	p.rig=targetR6 and "R6" or (hum and "R15" or "Tùy biến")
 	local rootIndex=indices[anchor]
 	-- A WorldModel inside a passive ScreenGui has no physics connection to Workspace.
 	-- Only the local display camera and the generated mesh parts are updated.
@@ -3529,7 +3727,23 @@ local function prepare(p)
 	-- The preview and camera share the same local origin to avoid large world coordinates.
 	local tooNear=false
 	local accepted,elapsed,samples=nil,0,0
-	local function obscured(origin,delta,owner)
+	-- A character at contact distance can fill every limb ray at once.
+	-- Ignore just that rig for camera rays, then keep looking for solid geometry.
+	local function touchingActor(obj)
+		local actor=obj:FindFirstAncestorOfClass("Model")
+		while actor do
+			if actor:FindFirstChildOfClass("Humanoid") then
+				local other=rootOf(actor)
+				if other and other.Position and other.Size then
+					local reach=math.clamp((root.Size.X+other.Size.X)*1.25,3,8)
+					if (other.Position-root.Position).Magnitude<=reach then return actor end
+				end
+				return nil
+			end
+			actor=actor:FindFirstAncestorOfClass("Model")
+		end
+	end
+	local function obscured(origin,delta,owner,cameraRay)
 		local skip
 		local blocker
 		for _=1,5 do
@@ -3538,11 +3752,14 @@ local function prepare(p)
 			if not obj or obj==owner then break end
 			if not obj:IsA("BasePart") then blocker=obj break end
 			local opacity=(1-obj.Transparency)*(1-(obj.LocalTransparencyModifier or 0))
-			local glassPane=Enum.Material and obj.Material==Enum.Material.Glass and opacity<.95
-			if opacity>.15 and not glassPane then blocker=obj break end
-			-- Look past a clear pane but still respect any opaque wall behind it.
+			local glassPane=Enum.Material and obj.Material==Enum.Material.Glass and opacity<1
+			-- Doors also use tinted plastic and meshes. Keep lighting probes separate.
+			local clear=glassPane or opacity<=(cameraRay and .8 or .15)
+			local omit
+			if clear then omit=obj elseif cameraRay then omit=touchingActor(obj) end
+			if not omit then blocker=obj break end
 			skip=skip or {char,p.sceneCamera}
-			skip[#skip+1]=obj
+			skip[#skip+1]=omit
 			ray.FilterDescendantsInstances=skip
 		end
 		if skip then ray.FilterDescendantsInstances={char,p.sceneCamera} end
@@ -3605,8 +3822,8 @@ local function prepare(p)
 				hidden[part]=part.LocalTransparencyModifier
 				part.LocalTransparencyModifier=1
 			end
-		elseif hidden[part]~=nil then
-			part.LocalTransparencyModifier=hidden[part]
+		elseif hidden[part]~=nil or part.LocalTransparencyModifier~=0 then
+			part.LocalTransparencyModifier=0
 			hidden[part]=nil
 		end
 	end
@@ -3619,11 +3836,11 @@ local function prepare(p)
 			local probe=probes[cursor]
 			cursor=cursor%#probes+1
 			local part=probe.part
-			local blocked=obscured(origin,delta+part.Position)
+			local blocked=obscured(origin,delta+part.Position,nil,true)
 			if blocked then
 				probe.clear=0
 				coverPart(part,true)
-			elseif hidden[part] then
+			elseif hidden[part] or part.LocalTransparencyModifier~=0 then
 				probe.clear=(probe.clear or 0)+1
 				if probe.clear>=2 then coverPart(part,false) end
 			end
@@ -3643,7 +3860,13 @@ local function prepare(p)
 		local camCF=camera:GetRenderCFrame()
 		local headDelta=head.Position-camCF.Position
 		local proximity=math.clamp(head.Size.Y,.15,1.65)
-		tooNear=headDelta.Magnitude<proximity*(tooNear and 1.35 or .8)
+		-- Camera collision at a doorway can push the lens close to the head
+		-- while focus is still in third person. Only hide inside the head
+		-- or when the camera is actually zoomed in to first person.
+		local zoom=camera.Focus and (camera.Focus.Position-camCF.Position).Magnitude
+		local limit=proximity*(tooNear and 1.35 or .8)
+		if zoom and zoom>1 then limit=proximity*(tooNear and .62 or .5) end
+		tooNear=headDelta.Magnitude<limit
 		if p.present then return not tooNear end
 		local point=camera:WorldToViewportPoint(root.Position)
 		if tooNear or point.Z<=0 then
@@ -3651,8 +3874,8 @@ local function prepare(p)
 			return false
 		end
 		local torsoDelta=root.Position-camCF.Position
-		local torsoBlocked,hit=obscured(camCF.Position,torsoDelta)
-		local clear=not (torsoBlocked and obscured(camCF.Position,headDelta))
+		local torsoBlocked,hit=obscured(camCF.Position,torsoDelta,nil,true)
+		local clear=not (torsoBlocked and obscured(camCF.Position,headDelta,nil,true))
 		-- Keep the real rig masked behind a passing character. Limb probes
 		-- still hide the copy wherever the other character is closer.
 		if not clear and hit then
@@ -3674,7 +3897,7 @@ local function prepare(p)
 		mirror.CFrame=camCF-root.CFrame.Position
 		return true
 	end
-	local pelvis=char:FindFirstChild("LowerTorso")
+	local pelvis=not targetR6 and char:FindFirstChild("LowerTorso")
 	local lowerSocket=pelvis and pelvis:FindFirstChild("RootRigAttachment")
 	local rootSocket=root:FindFirstChild("RootRigAttachment")
 	local written={}
@@ -3683,9 +3906,9 @@ local function prepare(p)
 		if h~=rise then rise=h offset=Vector3.new(0,rise,0) end
 		factor=newFactor
 		local cf=root.CFrame.Rotation+offset
-		if p.animator and p.motion and model.Parent then
+		if p.animator and (p.motion or p.quickId or p.playing) and model.Parent then
 			local key=shop.movement(p)
-			if key~="Emote" and not p.fields[key] then key=nil end
+			if key~="Emote" and (not p.motion or not p.fields[key]) then key=nil end
 			local playing=shop.playMotion(p,key,dt)
 			if p.playing~=playing then
 				p.playing=playing
@@ -3753,6 +3976,7 @@ local function prepare(p)
 	if not ready then
 		shop.dropScene(p)
 		p.fallback=tostring(why)
+		if p.layered or p.model.Clone then p.retries=1 p.retryIn=.35 end
 	end
 	shop.mount(p,view,"DisplayWorld")
 	shop.warmImages(p)
@@ -3940,9 +4164,9 @@ local function bind(p)
 		if not ok then clearPreview() issue("Đồng bộ",err) end
 	end)
 end
-local function wear(entry)
+local function wear(entry,quickId)
 	if closing or loading or not entry then return end
-	if preview and not entry.kind and (preview.entry.id==entry.id or preview.savedKey==entry.id) then
+	if not quickId and preview and not entry.kind and (preview.entry.id==entry.id or preview.savedKey==entry.id) then
 		clearPreview()
 		status("Đã về trang phục gốc.")
 		return
@@ -3960,8 +4184,20 @@ local function wear(entry)
 	local desc
 	local ok,err=pcall(function()
 		desc=buildLook(p,entry)
+		if entry.restoreEntry then p.entry,p.savedKey=entry.restoreEntry,entry.restoreKey end
 		if not desc or stale() then return end
 		p.resolved=desc:Clone()
+		if quickId or (not p.native and p.rigType~=Enum.HumanoidRigType.R6) then shop.registerEmotes(p,desc) end
+		if quickId then
+			assert(p.emoteNames and p.emoteNames[quickId],"Emote unavailable")
+			p.quickId=quickId
+			p.native=false
+			p.rigType=Enum.HumanoidRigType.R15
+			if preview then
+				p.entry,p.savedKey=preview.entry,preview.savedKey
+				p.returnDirect=preview.native or preview.returnDirect
+			else p.returnOriginal=true end
+		end
 		p.stage=shop.hasBody(desc) and "Kiểm tra dáng R15" or "Tạo trang phục"
 		p.model=shop.buildRig(desc,stale,p.rigType)
 		if stale() then return end
@@ -4070,6 +4306,7 @@ static.Activated:Connect(function()
 end)
 glass.say(static,"Dáng tự động")
 function shop.collection()
+	if tab~="picks" then return end
 	local list=featured
 	glass.say(empty,"Chưa có mẫu nào.")
 	if shelf==2 then
@@ -4154,6 +4391,22 @@ do
 end
 
 local function markFilters()
+	local library=tab=="picks"
+	local target=library and shop.savedGrid or shop.searchGrid
+	if target~=grid then
+		grid.Visible=false
+		target.Visible=false
+		grid=target
+		shop.canvasHeight=nil
+		shop.tick.Visible=false
+		shop.tick.Parent=grid
+		for _,card in ipairs(cards) do
+			card.button.Visible=false
+			card.button.Parent=grid
+		end
+	end
+	shop.browsing.Visible=not library
+	shop.library.Visible=library
 	strip.Visible=tab=="catalog"
 	gridH=shop.gridHeight-(strip.Visible and 42 or 0)
 	place(grid,0,strip.Visible and 88 or 46,shop.width,gridH)
@@ -5455,7 +5708,7 @@ local function beginFeed()
 	render(results,true,true)
 end
 fetch=function(advance)
-	if closing or busy then return end
+	if closing or busy or tab~="catalog" then return end
 	if advance and (not pages or pages.IsFinished) then return end
 	local token=request
 	local filter,word,group=category,shop.keyword or query,shop.group
@@ -5614,6 +5867,12 @@ show=function(nextTab)
 	end
 	if tab=="server" then serverQuery=input.Text end
 	if studioTab(tab) then previousTab=tab end
+	if nextTab~=tab then
+		if drag and drag.frame then drag=nil end
+		grid.Visible=false
+		shop.blank.Visible=false
+		shop.unloadGrid()
+	end
 	tab=nextTab
 	menu.Visible=false
 	wardrobe.Visible=studioTab(tab)
@@ -5676,7 +5935,8 @@ function shop.clearWord()
 end
 shop.erase.Activated:Connect(shop.clearWord)
 shop.blankAction.Activated:Connect(function()
-	if tab=="catalog" then clearFilters()
+	if tab=="catalog" and failed then reload(true)
+	elseif tab=="catalog" then clearFilters()
 	elseif tab=="server" and input.Text~="" then shop.clearWord()
 	else show("catalog") end
 end)
@@ -5694,6 +5954,7 @@ end
 for i,button in ipairs(shelves) do
 	local n=i
 	button.Activated:Connect(function()
+		if tab~="picks" then return end
 		shelf=n
 		markFilters()
 		shop.collection()
@@ -5714,17 +5975,19 @@ favorite.Activated:Connect(function()
 	if tab=="picks" and shelf==2 then shop.collection() else refresh() end
 end)
 local lastY=0
-grid:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-	if drawing or closing or shop.resizing or not closet.Visible then return end
-	local y=scrollY()
-	local down=y>lastY
-	lastY=y
-	if tab=="picks" or lastRow~=math.max(0,math.floor(y/rowH+.001)-1) then draw() end
-	if down and y>10 and tab=="catalog" and not busy and not failed and canLoad()
-	   and y+gridH>=math.ceil(#visible/columns)*rowH-70 then
-		fetch(true)
-	end
-end)
+for _,list in ipairs({shop.searchGrid,shop.savedGrid}) do
+	list:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+		if list~=grid or drawing or closing or shop.resizing or not closet.Visible or not grid.Visible then return end
+		local y=scrollY()
+		local down=y>lastY
+		lastY=y
+		if tab=="picks" or lastRow~=math.max(0,math.floor(y/rowH+.001)-1) then draw() end
+		if down and y>10 and tab=="catalog" and not busy and not failed and canLoad()
+		   and y+gridH>=math.ceil(#visible/columns)*rowH-70 then
+			fetch(true)
+		end
+	end)
+end
 local function fold()
 	if shop.dismiss then shop.dismiss() end
 	drag=nil
@@ -5735,6 +5998,7 @@ local function fold()
 	shop.suspend()
 	glass.depth(false)
 	opener.Visible=true
+	if glass.foldEmotes then glass.foldEmotes() end
 end
 hide.Activated:Connect(fold)
 picks.Activated:Connect(function() shelf=next(pinned) and 2 or 1 show("picks") end)
@@ -6061,6 +6325,48 @@ do
 	local http=available and game:GetService("HttpService")
 	local rev,lastSlot,writing=0,1,false
 	local blocked=false
+	-- Game-specific overrides belong in local saves, not in shared outfit codes.
+	local function packStyle(style)
+		if not style then return end
+		local data={r6=style.rigType==Enum.HumanoidRigType.R6,fabric=style.fabric,fittings={}}
+		for key,fit in pairs(style.fittings or {}) do
+			if fit and #key<=512 and fit.offset.GetComponents then
+				local h,m=fit.head,fit.handle
+				data.fittings[key]={h.X,h.Y,h.Z,m.X,m.Y,m.Z,fit.offset:GetComponents()}
+			end
+		end
+		return data
+	end
+	local function unpackStyle(data)
+		if type(data)~="table" then return end
+		local style={fabric={},fittings={},rigType=data.r6 and Enum.HumanoidRigType.R6 or nil}
+		if type(data.fabric)=="table" then
+			for kind in pairs(classic) do
+				local url=data.fabric[kind]
+				if type(url)=="string" and #url<=512 and (url:match("^rbxassetid://%d+$")
+					or url:match("^https?://www%.roblox%.com/asset/%?id=%d+$")
+					or url:match("^https?://roblox%.com/asset/%?id=%d+$")) then style.fabric[kind]=url end
+			end
+		end
+		if type(data.fittings)=="table" then
+			for key,a in pairs(data.fittings) do
+				if type(key)~="string" or #key>512 or type(a)~="table" or #a~=18 then continue end
+				local valid=true
+				for i=1,18 do
+					local n=a[i]
+					if type(n)~="number" or n~=n or math.abs(n)>(i<=9 and 100 or 1.001) then valid=false break end
+				end
+				if valid then
+					local head=Vector3.new(a[1],a[2],a[3])
+					local offset=CFrame.new(table.unpack(a,7,18))
+					if offset.Position.Magnitude<=head.Magnitude*2 then
+						style.fittings[key]={head=head,handle=Vector3.new(a[4],a[5],a[6]),offset=offset:Orthonormalize()}
+					end
+				end
+			end
+		end
+		return style
+	end
 	local function copyPin(e)
 		local a={title=e.title}
 		for _,k in ipairs({"kind","assetId","account","userId","username","bundleId","directOutfit","outfit","community","price","id","mix"}) do
@@ -6071,7 +6377,10 @@ do
 			a.top=e.items[1].assetId
 			a.bottom=e.items[2].assetId
 		end
-		if e.snapshot then a.appearance=shop.encode({base=e.snapshot,items={}}) end
+		if e.snapshot then
+			a.appearance=shop.encode({base=e.snapshot,items={}})
+			a.style=packStyle(e)
+		end
 		return a
 	end
 	local function pin(a)
@@ -6087,7 +6396,11 @@ do
 			end
 			e.art=thumbnail(e.items[1])
 		else assert(natural(e.account or e.userId or e.outfit or e.id)>0) end
-		if a.appearance then e.snapshot=shop.decode(a.appearance,"",0).base end
+		if a.appearance then
+			e.snapshot=shop.decode(a.appearance,"",0).base
+			local style=unpackStyle(a.style)
+			if style then e.rigType,e.fabric,e.fittings=style.rigType,style.fabric,style.fittings end
+		end
 		return e
 	end
 	local function read(slot)
@@ -6119,7 +6432,7 @@ do
 			opacity=glass.opacity or .115,size=glass.size or 1,looks={},pins={},recent=table.clone(shop.recent)}
 		for _,look in pairs(pinned) do
 			if look.saved and look.base then
-				data.looks[#data.looks+1]={code=shop.encode(look),name=look.title,number=look.number,custom=look.custom==true}
+				data.looks[#data.looks+1]={code=shop.encode(look),name=look.title,number=look.number,custom=look.custom==true,style=packStyle(look.source)}
 			else
 				data.pins[#data.pins+1]=copyPin(look)
 			end
@@ -6163,6 +6476,7 @@ do
 					local n=natural(item.number or shop.nextSave+1)
 					assert(n>0 and not pinned["set:"..n])
 					local look=shop.decode(item.code,item.name,n)
+					look.source=unpackStyle(item.style)
 					look.number=n
 					look.custom=item.custom~=false
 					shop.nextSave=math.max(shop.nextSave,n)
@@ -6269,8 +6583,14 @@ function shop.mountMenus()
 		BackgroundColor3=glass.white,ClipsDescendants=true},17)
 	place(outfitName,16,217,322,42)
 	local confirm=btn(naming,"ConfirmSave",16,270,322,44,"Lưu bộ",accent)
-	local pending
+	local pending,editing
+	function shop.layoutName()
+		place(outfitName,16,editing and 58 or 217,322,42)
+		place(confirm,16,editing and 110 or 270,322,44)
+		place(shop.selfView,75,editing and 162 or 54,204,154)
+	end
 	function shop.releaseName()
+		editing=false
 		naming.Visible=false
 		if shop.selfView.Parent==naming then
 			shop.selfView.Parent=hero
@@ -6281,23 +6601,19 @@ function shop.mountMenus()
 	function shop.nameOutfit()
 		pop(naming)
 		pending=preview
-		place(outfitName,16,217,322,42)
-		place(confirm,16,270,322,44)
 		outfitName.PlaceholderText=glass.translate("Tên bộ đồ")
 		outfitName.Text=glass.translate("Bộ "..(shop.nextSave+1))
 		glass.say(confirm,"Lưu bộ")
 		shop.selfView.Parent=naming
-		place(shop.selfView,75,54,204,154)
+		shop.layoutName()
 	end
-	-- Keep the editing row above the mobile keyboard. Focus loss returns
-	-- the dialog to the full-body review, without a notification.
-	local function editing(on)
-		place(outfitName,16,on and 58 or 217,322,42)
-		place(confirm,16,on and 110 or 270,322,44)
-		place(shop.selfView,75,on and 162 or 54,204,154)
+	local function focusName(on)
+		if not pending or not naming.Visible then return end
+		editing=on
+		shop.layoutName()
 	end
-	outfitName.Focused:Connect(function() editing(true) end)
-	outfitName.FocusLost:Connect(function() if pending then editing(false) end end)
+	outfitName.Focused:Connect(function() focusName(true) end)
+	outfitName.FocusLost:Connect(function() focusName(false) end)
 	local committing=false
 	confirm.Activated:Connect(function()
 		if committing or not pending or pending~=preview or closing then return end
@@ -6553,6 +6869,155 @@ function shop.mountMenus()
 	scaleLabel()
 end
 shop.mountMenus()
+
+do
+	local toggle=btn(gui,"EmoteButton",0,0,52,52,"Emote",accent)
+	toggle.TextSize=12
+	toggle.Visible=false
+	local tray=rect(gui,"EmoteMenu",0,0,248,276,slate,24)
+	tray.Active=true
+	tray.Visible=false
+	tray.ZIndex=5
+	glass.panel(tray,.035)
+	local heading=text(tray,"EmoteHeading",16,6,164,44,"Emote",17)
+	local dismiss=btn(tray,"CloseEmotes",196,6,44,44,"",tile)
+	glass.icon(dismiss,"close",0,0)
+	local add=btn(tray,"AddEmotes",10,218,228,48,"+  Catalog",tile)
+	local list=ui("ScrollingFrame",tray,{Name="EmoteList",BackgroundTransparency=1,BorderSizePixel=0,
+		ScrollingDirection=Enum.ScrollingDirection.Y,ScrollBarThickness=3,CanvasPosition=Vector2.new(0,0)})
+	glass.scroll(list)
+	local rows={}
+	function glass.emoteError()
+		if opener.Visible then toggle.Text=glass.english and "Retry" or "Thử lại" end
+	end
+	local function layout()
+		local size=gui.AbsoluteSize
+		local y=buttonY+112<=size.Y-6 and buttonY+60 or buttonY-60
+		place(toggle,buttonX,math.max(6,y),52,52)
+		local w=math.min(248,math.max(132,size.X-78))
+		local h=math.clamp(size.Y-12,174,332)
+		local x=buttonX+60
+		if x+w>size.X-6 then x=buttonX-w-8 end
+		local top=y-48
+		if x<6 then
+			-- A dragged launcher near the middle of a phone leaves no space on either side.
+			x=(size.X-w)/2
+			local above=math.min(buttonY,y)-14
+			local below=size.Y-math.max(buttonY,y)-66
+			h=math.min(h,math.max(174,above,below))
+			top=if above>below then above+6-h else size.Y-below-6
+		end
+		place(tray,math.max(6,x),math.clamp(top,6,math.max(6,size.Y-h-6)),w,h)
+		place(dismiss,w-52,6,44,44)
+		place(heading,14,6,w-72,44)
+		place(list,10,56,w-20,h-122)
+		place(add,10,h-58,w-20,48)
+		for i,row in ipairs(rows) do place(row.button,0,(i-1)*56,w-26,48) end
+	end
+	glass.dockEmotes=layout
+	function glass.openStudio()
+		tray.Visible=false
+		toggle.Visible=false
+		panel.Visible=true
+		opener.Visible=false
+		glass.depth(true)
+		if glass.reopen then glass.reopen() end
+		if glass.repaint then glass.repaint() end
+	end
+	function glass.foldEmotes()
+		tray.Visible=false
+		toggle.Visible=true
+		layout()
+	end
+	local function active(p)
+		return p and (p.quickId or (not p.muteEmote and p.emote))
+	end
+	local function choose(e)
+		if not e or not opener.Visible or loading or closing or not player.Character then return end
+		local p=preview
+		local stop=active(p)==e.assetId and not (p.errors and p.errors.Emote)
+		if forceStatic and not stop then
+			heading.Text=glass.english and "Disable still pose" or "Tắt dáng tĩnh"
+			return
+		end
+		if stop and p.returnOriginal then
+			clearPreview()
+		elseif stop and p.returnDirect then
+			local previous=snapshot(p,"direct:restore",p.entry.title)
+			previous.transient=true
+			previous.restoreEntry,previous.restoreKey=p.entry,p.savedKey
+			wear(previous)
+			previous.base:Destroy()
+		elseif p and (stop or (p.emoteNames and p.emoteNames[e.assetId])) then
+			p.sequence=(p.sequence or 0)+1
+			if p.current=="Emote" then p.current=nil end
+			local old=p.tracks.Emote
+			if old then shop.stopTrack(old) old:Destroy() end
+			p.tracks.Emote,p.errors.Emote=nil,nil
+			p.muteEmote=true
+			p.quickId=if stop then nil else e.assetId
+		else
+			local temp
+			if p then temp=snapshot(p,"quick:emote",p.entry.title)
+			else
+				local char=player.Character
+				local ok,d,_,account=pcall(shop.selfDescription,char)
+				if not ok or char~=player.Character or preview or closing or not opener.Visible or not tray.Visible then
+					if ok then d:Destroy() end
+					heading.Text=glass.english and "Try again" or "Thử lại"
+					return
+				end
+				temp={saved=true,base=d,id="quick:emote",title="Emote",original=true,fromAccount=account,
+					source=shop.captureStyle(player.Character,true),items={}}
+			end
+			temp.transient=true
+			wear(temp,e.assetId)
+			temp.base:Destroy()
+			if not preview or preview.quickId~=e.assetId then
+				heading.Text=glass.english and "Unavailable" or "Chưa phát được"
+				return
+			end
+		end
+		tray.Visible=false
+		toggle.Text="Emote"
+	end
+	local function display()
+		local saved={}
+		for _,e in pairs(pinned) do
+			if e.kind=="EmoteAnimation" then table.insert(saved,e) end
+		end
+		table.sort(saved,function(a,b) return a.title<b.title end)
+		heading.Text=#saved==0 and (glass.english and "Pin an emote" or "Ghim emote trước") or "Emote"
+		for i=1,math.max(#saved,#rows) do
+			local row=rows[i]
+			if not row then
+				row={button=btn(list,"EmoteSlot"..i,0,0,1,48,"",tile)}
+				rows[i]=row
+				glass.tap(row.button,function() choose(row.entry) end)
+			end
+			row.entry=saved[i]
+			row.button.Visible=row.entry~=nil
+			if row.entry then
+				local playing=active(preview)==row.entry.assetId and not (preview.errors and preview.errors.Emote)
+				row.button.Text=(playing and (glass.english and "Stop · " or "Dừng · ") or "")..row.entry.title
+				highlight(row.button,playing)
+			end
+		end
+		list.CanvasSize=UDim2.fromOffset(0,math.max(0,#saved*56-8))
+		layout()
+		tray.Visible=true
+	end
+	toggle.Activated:Connect(function()
+		if tray.Visible then tray.Visible=false else display() end
+	end)
+	dismiss.Activated:Connect(function() tray.Visible=false end)
+	add.Activated:Connect(function()
+		glass.openStudio()
+		show("catalog")
+		input.Text=""
+		shop.selectGroup(19)
+	end)
+end
 
 function shop.mountMotion()
 	local function tween(o,seconds,goal)
