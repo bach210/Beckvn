@@ -67,9 +67,21 @@ local player=Players.LocalPlayer
 local parent=player:WaitForChild("PlayerGui")
 local lighting=game:GetService("Lighting")
 local run=game:GetService("RunService")
-if parent:FindFirstChild("MobileFPSPanel") then
-	warn("Hãy đóng MobileFPS / Avatar Studio trước khi mở lại.")
-	return
+do
+	local old=parent:FindFirstChild("MobileFPSPanel")
+	if old then
+		local panel=old:FindFirstChild("Wardrobe")
+		local sheets=panel and panel:FindFirstChild("SheetLayer")
+		if not (old:IsA("ScreenGui") and old:FindFirstChild("Open") and sheets
+			and sheets:FindFirstChild("AvatarTools") and sheets:FindFirstChild("OutfitCode")) then
+			warn("Hãy đóng MobileFPS / Avatar Studio trước khi mở lại.")
+			return
+		end
+		-- Let the previous B18 Destroying handler release its character and render bindings.
+		old:Destroy()
+		if run.Heartbeat.Wait then run.Heartbeat:Wait() end
+		if parent:FindFirstChild("MobileFPSPanel") then return end
+	end
 end
 local rgb=Color3.fromRGB
 local bg,slate,tile,ink,muted=rgb(220,219,225),rgb(245,245,246),rgb(241,241,245),rgb(28,27,34),rgb(75,74,84)
@@ -7201,7 +7213,7 @@ function shop.mountMenus()
 		done.Activated:Connect(function() shop.dismiss() end)
 		return card
 	end
-	local about=sheet("About","Avatar Studio")
+	local about=sheet("About","Avatar Studio 18.1")
 	local codePanel=sheet("OutfitCode","Mã trang phục")
 	local avatar=sheet("AvatarTools","Avatar")
 	local prefs=sys
