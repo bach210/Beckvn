@@ -465,20 +465,28 @@ function glass.panel(o,alpha)
 	g.Rotation=inset and 52 or 64
 	g.Color=ColorSequence.new({
 		ColorSequenceKeypoint.new(0,glass.white),
-		ColorSequenceKeypoint.new(.24,inset and rgb(248,247,253) or rgb(237,237,242)),
+		ColorSequenceKeypoint.new(.19,rgb(238,239,248)),
+		ColorSequenceKeypoint.new(.32,glass.white),
+		ColorSequenceKeypoint.new(.49,inset and rgb(246,246,251) or rgb(234,234,241)),
 		ColorSequenceKeypoint.new(.68,inset and rgb(230,231,240) or rgb(216,217,225)),
 		ColorSequenceKeypoint.new(1,inset and glass.white or rgb(239,238,244))
 	})
 	glass.gradients[g]={day=g.Color,night=ColorSequence.new({
 		ColorSequenceKeypoint.new(0,glass.white),
-		ColorSequenceKeypoint.new(.39,rgb(204,204,218)),
+		ColorSequenceKeypoint.new(.20,rgb(197,201,218)),
+		ColorSequenceKeypoint.new(.32,rgb(239,241,253)),
+		ColorSequenceKeypoint.new(.47,rgb(191,192,207)),
 		ColorSequenceKeypoint.new(.74,rgb(163,161,178)),
 		ColorSequenceKeypoint.new(1,rgb(220,218,231))
 	})}
 	if o.Name=="Wardrobe" or inset then
 		g.Transparency=NumberSequence.new({
 			NumberSequenceKeypoint.new(0,0),
-			NumberSequenceKeypoint.new(.5,inset and .12 or .135),
+			NumberSequenceKeypoint.new(.18,.035),
+			NumberSequenceKeypoint.new(.30,.145),
+			NumberSequenceKeypoint.new(.39,.065),
+			NumberSequenceKeypoint.new(.68,inset and .17 or .19),
+			NumberSequenceKeypoint.new(.91,.075),
 			NumberSequenceKeypoint.new(1,.01)
 		})
 	end
@@ -1619,9 +1627,9 @@ draw=function()
 			local picked=selected.id==e.id
 			c.edge.Enabled=picked or not glass.light
 			glass.paint(c.edge,"Color",picked and accent or glass.white)
-			c.edge.Transparency=picked and .14 or .81
+			c.edge.Transparency=picked and .12 or .58
 			c.edge.Thickness=picked and 1.28 or .72
-			c.button.BackgroundTransparency=picked and .06 or .30
+			c.button.BackgroundTransparency=picked and .035 or .235
 			if picked then
 				shop.tick.Position=UDim2.fromOffset(2+((idx-1)%columns)*(cardW+8)+cardW-26,8+math.floor((idx-1)/columns)*rowH)
 				shop.tick.Visible=true
@@ -2038,6 +2046,15 @@ local function getLook(entry)
 	assert(humanoid,"Nhân vật chưa tải xong. Hãy chọn lại sau khi hồi sinh.")
 	local description=humanoid:GetAppliedDescription()
 	assert(description,"Game không cung cấp ngoại hình hiện tại.")
+	-- Some games recolour limbs after applying the description.
+	for field,names in pairs({
+		HeadColor={"Head"},TorsoColor={"UpperTorso","Torso"},
+		LeftArmColor={"LeftUpperArm","Left Arm"},RightArmColor={"RightUpperArm","Right Arm"},
+		LeftLegColor={"LeftUpperLeg","Left Leg"},RightLegColor={"RightUpperLeg","Right Leg"}
+	}) do
+		local part=character:FindFirstChild(names[1]) or (names[2] and character:FindFirstChild(names[2]))
+		if part and part:IsA("BasePart") and part.Color then description[field]=part.Color end
+	end
 	return description
 end
 -- Compose from an immutable base. Removing an item restores the underlying outfit.
@@ -2254,7 +2271,19 @@ local function buildLook(p,entry)
 		if remove then p.entry=items[#items] or p.source or {id="base",title="Gốc"} end
 	else
 		p.base=getLook(entry)
-		p.source=entry
+		if entry.userId and not entry.snapshot then
+			local other=Players:GetPlayerByUserId(entry.userId)
+			local live=other and other.Character
+			if live then
+				entry.fabric={}
+				for kind,spec in pairs(classic) do
+					local item=live:FindFirstChildOfClass(spec[1])
+					local url=item and item[spec[2]]
+					if url and url~="" then entry.fabric[kind]=url end
+				end
+			end
+		end
+		p.source=entry.fabric and table.clone(entry) or entry
 	end
 	p.items=items
 	p.native=p.original and not p.fromAccount and #items>0
@@ -2820,12 +2849,12 @@ function shop.outfitLight(view,head,blocked)
 		local power=math.clamp((lighting.Brightness or 2)*.5,0,1.3)
 		local exposure=2^math.clamp((lighting.ExposureCompensation or 0)*.32,-.4,.32)
 		local ambient=lighting.Ambient:Lerp(lighting.OutdoorAmbient,roof and .1 or .8)
-		local bounce=rgb(118,125,143):Lerp(rgb(168,165,159),day)
+		local bounce=rgb(132,133,137):Lerp(rgb(176,175,172),day)
 		fill=tone(ambient:Lerp(bounce,.57),exposure,.29,.74)
-		local direct=rgb(137,155,194):Lerp(rgb(255,243,225),day)
+		local direct=rgb(161,166,177):Lerp(rgb(255,243,225),day)
 		local shift=lighting.ColorShift_Top
 		if shift then direct=direct:Lerp(shift,math.max(shift.R,shift.G,shift.B)*.38) end
-		key=tone(direct,(.38+.59*power)*(shade and .56 or 1)*exposure,.2,1)
+		key=tone(direct,(.38+.59*power)*(shade and .64 or 1)*exposure,.2,1)
 		-- Keep the light above the horizon through dawn and dusk.
 		axis=Vector3.new(-src.X,-math.max(src.Y,.32),-src.Z).Unit
 		skip=not skip
@@ -3044,7 +3073,7 @@ local function prepare(p)
 		if not hit then return false end
 		local obj=hit.Instance
 		if owner and obj==owner then return false end
-		return not obj or not obj:IsA("BasePart") or obj.Transparency<0.85
+		return not obj or not obj:IsA("BasePart") or obj.Transparency<0.85,obj
 	end
 	local syncLight=shop.outfitLight(view,head,obscured)
 	-- Round both margins to whole pixels, preserving the original optical center.
@@ -3088,6 +3117,48 @@ local function prepare(p)
 		if not mirror.FieldOfView or math.abs(mirror.FieldOfView-fov)>.001 then mirror.FieldOfView=fov end
 	end
 
+	-- Probe the aligned rig in world coordinates. Welded accessories
+	-- inherit the visibility of their mount, including hats and glasses.
+	local probes,hidden={},{}
+	for _,part in ipairs(p.parts) do
+		if part.Parent==model and part~=anchor then
+			probes[#probes+1]={part=part}
+		end
+	end
+	local cursor=1
+	local function coverPart(part,blocked)
+		if blocked then
+			if hidden[part]==nil then
+				hidden[part]=part.LocalTransparencyModifier
+				part.LocalTransparencyModifier=1
+			end
+		elseif hidden[part]~=nil then
+			part.LocalTransparencyModifier=hidden[part]
+			hidden[part]=nil
+		end
+	end
+	function p.clip()
+		if #probes==0 then return end
+		local origin=p.sceneCamera:GetRenderCFrame().Position
+		local delta=root.Position-origin
+		local budget=not p.shown and #probes or (glass.light and 4 or 8)
+		for _=1,math.min(budget,#probes) do
+			local probe=probes[cursor]
+			cursor=cursor%#probes+1
+			local part=probe.part
+			local blocked=obscured(origin,delta+part.Position)
+			if blocked then
+				probe.clear=0
+				coverPart(part,true)
+			elseif hidden[part] then
+				probe.clear=(probe.clear or 0)+1
+				if probe.clear>=2 then coverPart(part,false) end
+			end
+		end
+		for _,pair in ipairs(followers) do
+			coverPart(p.parts[pair[2]],hidden[p.parts[pair[1]]]~=nil)
+		end
+	end
 	local function inView(dt)
 		local camera=workspace.CurrentCamera
 		if not camera then return false end
@@ -3105,7 +3176,14 @@ local function prepare(p)
 			return false
 		end
 		local torsoDelta=root.Position-camCF.Position
-		local clear=not (obscured(camCF.Position,torsoDelta) and obscured(camCF.Position,headDelta))
+		local torsoBlocked,hit=obscured(camCF.Position,torsoDelta)
+		local clear=not (torsoBlocked and obscured(camCF.Position,headDelta))
+		-- Keep the real rig masked behind a passing character. Limb probes
+		-- still hide the copy wherever the other character is closer.
+		if not clear and hit then
+			local actor=hit:FindFirstAncestorOfClass("Model")
+			if actor and actor:FindFirstChildOfClass("Humanoid") then clear=true end
+		end
 		if accepted==nil or clear==accepted then
 			accepted,elapsed,samples=clear,0,0
 		else
@@ -3308,6 +3386,7 @@ local function bind(p)
 		local visibleNow=not shop.inspecting and p.inView(dt)
 		if visibleNow then
 			p.align(dt)
+			p.clip()
 			if not p.shown then
 				for _,part in ipairs(char:GetDescendants()) do mask(part) end
 			else
@@ -3368,6 +3447,21 @@ local function wear(entry)
 		p.stage=shop.hasBody(desc) and "Kiểm tra dáng R15" or "Tạo trang phục"
 		p.model=shop.buildRig(desc,stale)
 		if stale() then return end
+		-- Mirror only texture values on the private rig. Explicit edits win.
+		if p.source and p.source.fabric then
+			for kind,url in pairs(p.source.fabric) do
+				local overridden=false
+				for _,item in ipairs(p.items) do
+					if item.kind==kind then overridden=true break end
+				end
+				if not overridden then
+					local spec=classic[kind]
+					local garment=p.model:FindFirstChildOfClass(spec[1]) or Instance.new(spec[1])
+					garment[spec[2]]=url
+					garment.Parent=p.model
+				end
+			end
+		end
 		p.stage="Hiển thị"
 		if shop.preparePortrait and panel.Visible then shop.preparePortrait(p) end
 		if p.native and collectClassic(p) then
@@ -5962,17 +6056,28 @@ function shop.mountMotion()
 		end)
 	end
 	for _,b in ipairs({wearButton,shuffle,saveSet,favorite,search,glass.quickLang,glass.quickTheme,settings,graphics,shop.inspect,undo,shop.worn}) do press(b) end
-	local sheen
-	function glass.shimmer()
+	for _,card in ipairs(cards) do press(card.button) end
+	local sheen,refraction
+	function glass.shimmer(opening)
+		if refraction then refraction:Cancel() refraction=nil end
+		if glass.lens then
+			glass.lens.Offset=Vector2.new(0,0)
+			if not glass.light and (opening==true or glass.ultra) then
+				glass.lens.Offset=Vector2.new(-.16,-.075)
+				refraction=tween(glass.lens,glass.ultra and .65 or .42,{Offset=Vector2.new(0,0)})
+			end
+		end
 		if sheen then sheen:Cancel() sheen=nil end
 		glass.glint.Rotation=83
 		if glass.light then return end
-		glass.glint.Rotation=28
-		sheen=tween(glass.glint,glass.ultra and .52 or .32,{Rotation=83})
+		glass.glint.Rotation=24
+		glass.glint.Offset=Vector2.new(-.36,0)
+		sheen=tween(glass.glint,glass.ultra and .52 or .32,{Rotation=83,Offset=Vector2.new(0,0)})
 	end
 	for _,b in ipairs(nav) do b.AutoButtonColor=false b.Activated:Connect(glass.shimmer) end
 	function glass.reopen()
 		if glass.light then return end
+		glass.shimmer(true)
 		if glass.openTween then glass.openTween:Cancel() end
 		local goal=glass.baseScale or scale.Scale
 		scale.Scale=goal*.976
