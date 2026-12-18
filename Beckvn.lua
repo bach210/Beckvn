@@ -4737,19 +4737,28 @@ local function wear(entry)
 		local fitted=previous and previous.fit
 		if fitted then shop.releaseFit(previous) end
 		local okFit,success=pcall(shop.fitOnCharacter,p)
-		if not okFit or not success then
-			dispose(p)
-			if last then last.base:Destroy() end
-			if fitted then
-				local restored,done=pcall(shop.fitOnCharacter,previous)
-				if not restored or not done then dispose(previous) preview=nil end
+		if okFit and success then
+			p.native=true
+			p.rig="Local"
+		else
+			-- Undo any partial mesh or accessory changes before preparing the same rig.
+			shop.releaseFit(p)
+			p.localBody=false
+			local ready,reason=pcall(prepare,p)
+			if not ready or stale() then
+				dispose(p)
+				if last then last.base:Destroy() end
+				if fitted and preview==previous and not stale() then
+					local restored,done=pcall(shop.fitOnCharacter,previous)
+					if not restored or not done then dispose(previous) preview=nil end
+				end
+				if not stale() then
+					refresh()
+					issue(p.stage,reason)
+				end
+				return
 			end
-			refresh()
-			status(glass.english and "Incompatible outfit" or "Bộ này không tương thích",true)
-			return
 		end
-		p.native=true
-		p.rig="Local"
 	end
 	dispose(preview)
 	preview=nil
