@@ -1,5 +1,68 @@
 -- Avatar Studio v18 • Local avatar studio for Roblox. UI, appearance and graphics are client-only.
 local Players=game:GetService("Players")
+-- The same source can also run as a Studio-only Script in ServerScriptService.
+-- No server endpoint is installed in published experiences.
+local function studioAppearance()
+	local service=game:GetService("RunService")
+	if not service.IsStudio or not service:IsStudio() then return end
+	local storage=game:GetService("ReplicatedStorage")
+	local key="BEXO18StudioAppearance"
+	local fields={"Shirt","Pants","GraphicTShirt","Face","Head","Torso","LeftArm","RightArm","LeftLeg","RightLeg",
+		"HeightScale","WidthScale","DepthScale","BodyTypeScale","ProportionScale","HeadScale",
+		"HeadColor","TorsoColor","LeftArmColor","RightArmColor","LeftLegColor","RightLegColor",
+		"IdleAnimation","WalkAnimation","RunAnimation","JumpAnimation","FallAnimation","SwimAnimation","ClimbAnimation","MoodAnimation"}
+	if service:IsServer() then
+		if storage:FindFirstChild(key) then return end
+		local endpoint=Instance.new("RemoteFunction")
+		endpoint.Name=key
+		local sessions={}
+		Players.PlayerRemoving:Connect(function(user) sessions[user]=nil end)
+		endpoint.OnServerInvoke=function(user,char,data)
+			if not char or user.Character~=char then return false end
+			local hum=char:FindFirstChildOfClass("Humanoid")
+			if not hum or hum.Health<=0 or not user:HasAppearanceLoaded() then return false end
+			local state=sessions[user]
+			if not state or state.actor~=hum then
+				state={actor=hum,base=hum:GetAppliedDescription()}
+				sessions[user]=state
+			end
+			if state.busy then return false end
+			state.busy=true
+			local d=state.base:Clone()
+			local ok,err=pcall(function()
+				if data then
+					assert(type(data)=="table" and type(data.parts)=="table" and #data.parts<=64)
+					for _,k in ipairs(fields) do
+						local v=data[k]
+						assert(typeof(v)==typeof(d[k]) and (type(v)~="number" or (v>=0 and v<2^53)))
+						d[k]=v
+					end
+					d:SetAccessories(data.parts,true)
+				end
+				hum:ApplyDescriptionResetAsync(d)
+			end)
+			d:Destroy()
+			state.busy=false
+			if not ok then warn("BEXO Studio",err) end
+			if ok and not data then sessions[user]=nil state.base:Destroy() end
+			return ok
+		end
+		endpoint.Parent=storage
+		return
+	end
+	return function(char,d)
+		local remote=storage:FindFirstChild(key)
+		if not remote then return nil end
+		local data
+		if d then
+			data={parts=d:GetAccessories(true)}
+			for _,k in ipairs(fields) do data[k]=d[k] end
+		end
+		return remote:InvokeServer(char,data)
+	end
+end
+local studioApply=studioAppearance()
+if not Players.LocalPlayer then return end
 local player=Players.LocalPlayer
 local parent=player:WaitForChild("PlayerGui")
 local lighting=game:GetService("Lighting")
@@ -2104,12 +2167,74 @@ local function dispose(p)
 	if p.layer then p.layer:Destroy() end
 end
 local resumeLook
+-- Keep one original description for the entire try-on session. A preview
+-- never owns or destroys the real character, its motors or its camera.
+function shop.writeAvatar(session,d)
+	local ok,result=pcall(function()
+		if session.server then return studioApply(session.char,d) end
+		session.actor:ApplyDescriptionResetAsync(d or session.base)
+		return true
+	end)
+	return ok and result==true
+end
+function shop.restoreAvatar()
+	local a=shop.applied
+	if not a then return true end
+	if a.busy then a.cancel=true return true end
+	a.busy=true
+	local ok=a.char~=player.Character or not a.actor.Parent or shop.writeAvatar(a,nil)
+	a.busy=false
+	if ok then
+		if shop.applied==a then shop.applied=nil end
+		a.base:Destroy()
+	end
+	return ok
+end
+function shop.tryAvatar(p,d,stale)
+	local h=p.char:FindFirstChildOfClass("Humanoid")
+	if not h or shop.denied==h then return false end
+	local supported,method=pcall(function() return h.ApplyDescriptionResetAsync end)
+	if not supported or not method then return false end
+	local a=shop.applied
+	if not a then
+		if preview then return false end
+		a={actor=h,char=p.char,base=h:GetAppliedDescription(),server=studioApply~=nil}
+		shop.applied=a
+	end
+	assert(a.actor==h and not a.busy)
+	a.busy=true
+	local ok=shop.writeAvatar(a,d)
+	a.busy=false
+	if a.cancel or stale() then shop.restoreAvatar() return true end
+	if not ok then
+		if preview and preview.applied then
+			a.busy=true
+			local rolledBack=shop.writeAvatar(a,preview.resolved)
+			a.busy=false
+			if a.cancel or stale() or not rolledBack then shop.restoreAvatar() end
+			error("Không áp dụng được bộ mới")
+		end
+		shop.applied=nil
+		a.base:Destroy()
+		shop.denied=h
+		return false
+	end
+	p.applied,p.native=true,true
+	p.rig=a.server and "Studio · Humanoid" or "Humanoid"
+	return true
+end
 local function clearPreview()
 	if shop.closeRoom then shop.closeRoom() end
 	if shop.releaseName and shop.selfView.Parent~=hero and not closing then shop.dismiss() end
 	resumeLook=nil
 	wearID=wearID+1
 	loading=false
+	if shop.applied then
+		loading=true
+		local restored=shop.restoreAvatar()
+		loading=false
+		if not restored then status("Chưa khôi phục được · Thử lại",true) return false end
+	end
 	dispose(preview)
 	preview=nil
 	if closing then return end
@@ -2732,6 +2857,7 @@ local function buildLook(p,entry)
 		items=table.clone(entry.items)
 	elseif entry.mix then
 		local desc,_,fromAccount=shop.selfDescription(p.char)
+		if shop.applied then desc:Destroy() desc=shop.applied.base:Clone() end
 		p.base,p.fromAccount=desc,fromAccount
 		p.source=shop.captureStyle(p.char,true)
 		p.original=true
@@ -4281,10 +4407,9 @@ local function bind(p)
 	end)
 end
 local function wear(entry,quickId)
-	if closing or loading or not entry then return end
+	if closing or loading or (shop.applied and shop.applied.busy) or not entry then return end
 	if not quickId and preview and not entry.kind and (preview.entry.id==entry.id or preview.savedKey==entry.id) then
-		clearPreview()
-		status("Đã về trang phục gốc.")
+		if clearPreview()~=false then status("Đã về trang phục gốc.") end
 		return
 	end
 	local char=player.Character
@@ -4303,6 +4428,14 @@ local function wear(entry,quickId)
 		if entry.restoreEntry then p.entry,p.savedKey=entry.restoreEntry,entry.restoreKey end
 		if not desc or stale() then return end
 		p.resolved=desc:Clone()
+		local needsPreview=false
+		for _,item in ipairs(p.items) do
+			if item.kind=="Animations" or item.kind:match("Animation$") or item.kind:match("Makeup$") then needsPreview=true break end
+		end
+		if not quickId and not needsPreview then
+			p.stage="Mặc trực tiếp"
+			if shop.tryAvatar(p,desc,stale) then return end
+		end
 		if quickId or (not p.native and p.rigType~=Enum.HumanoidRigType.R6) then shop.registerEmotes(p,desc) end
 		if quickId then
 			assert(p.emoteNames and p.emoteNames[quickId],"Emote unavailable")
@@ -4343,14 +4476,20 @@ local function wear(entry,quickId)
 	end
 	if not desc then
 		dispose(p)
-		clearPreview()
-		status("Đã tháo món cuối cùng.")
+		if clearPreview()~=false then status("Đã tháo món cuối cùng.") end
 		return
+	end
+	if not p.applied and shop.applied then
+		loading=true
+		local restored=shop.restoreAvatar()
+		loading=false
+		if not restored or stale() then dispose(p) refresh() return end
 	end
 	-- Keep the current look intact while the new one loads.
 	dispose(preview)
 	preview=nil
-	local applied,why=pcall(p.native and dressClassic or bind,p)
+	local applied,why=true,nil
+	if not p.applied then applied,why=pcall(p.native and dressClassic or bind,p) end
 	if not applied then
 		dispose(p)
 		refresh()
@@ -6139,7 +6278,7 @@ input.FocusLost:Connect(function(enter)
 	shop.focusEdge.Transparency=.46
 	if enter then doSearch() end
 end)
-undo.Activated:Connect(function() clearPreview() status("Đã về nhân vật gốc.") end)
+undo.Activated:Connect(function() if clearPreview()~=false then status("Đã về nhân vật gốc.") end end)
 local duration=10
 timer.Activated:Connect(function()
 	duration=duration==10 and 20 or (duration==20 and 5 or 10)
@@ -6804,9 +6943,13 @@ function shop.mountMenus()
 	function shop.openAbout()
 		local p=preview
 		local label=glass.english and "Original" or "Nhân vật gốc"
-		if p and p.native then label=glass.english and "Direct clothing" or "Trang phục trực tiếp"
+		if p and p.applied then label=glass.english and "Direct · Humanoid" or "Trực tiếp · Humanoid"
+		elseif p and p.native then label=glass.english and "Direct clothing" or "Trang phục trực tiếp"
 		elseif p and p.present then label=glass.english and "Scene lighting" or "Ánh sáng trong game"
 		elseif p then label=glass.english and "Fallback · Viewport" or "Dự phòng · Viewport" end
+		if p and not p.applied and shop.denied and shop.denied.Parent==p.char then
+			label=label..(glass.english and " · Direct mode unavailable" or " · Không hỗ trợ mặc trực tiếp")
+		end
 		local cause=p and (p.fallback or p.lastFallback)
 		if cause then label=label.."\n"..cause:gsub("^.-:%d+: ","") end
 		renderNote.Text=label
