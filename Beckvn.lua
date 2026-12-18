@@ -235,6 +235,8 @@ glass.en={
 	["Đang dựng mẫu 3D…"]="Loading 3D model…",
 	["Chạm để tải lại"]="Tap to retry",
 	["Thử món"]="Preview",
+	["Kính"]="Glasses",
+	["Hiển thị nhân vật"]="Avatar rendering",
 	["Mặc bộ này"]="Wear look",
 	["Bộ hiện tại"]="Current",
 	["Đang tải"]="Loading",
@@ -500,8 +502,8 @@ function glass.panel(o,alpha)
 	})}
 	if o.Name=="Wardrobe" or inset then
 		g.Transparency=NumberSequence.new({
-			NumberSequenceKeypoint.new(0,.015),NumberSequenceKeypoint.new(.38,.045),
-			NumberSequenceKeypoint.new(.72,.085),NumberSequenceKeypoint.new(1,.015)
+			NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.38,.012),
+			NumberSequenceKeypoint.new(.72,.035),NumberSequenceKeypoint.new(1,.01)
 		})
 	end
 	return glass.surface(o,math.min(alpha,inset and .10 or .115),true)
@@ -985,17 +987,11 @@ end
 local wardrobe=rect(panel,"SkinStudio",0,0,730,420)
 local hero=rect(wardrobe,"Hero",14,60,200,306,ink,26)
 glass.panel(hero,.10)
--- Keep a stable focal point while the thumbnail is loading or the list is empty.
-shop.halo=rect(hero,"Plinth",0,0,136,136,glass.white,80)
-shop.halo.BackgroundTransparency=.47
-shop.rim=stroke(shop.halo,glass.white)
-shop.rim.Transparency=.31
-glass.finish(gradient(shop.halo,glass.white,rgb(222,218,236))).Rotation=72
-glass.finish(shop.rim)
 local heroImg=pic(hero,"HeroArt",4,20,192,160)
 shop.second=pic(hero,"BottomArt",0,0,60,60)
 shop.second.Visible=false
 shop.inspect=btn(hero,"Inspect3D",10,8,55,36,"3D",slate)
+shop.inspect.TextSize=13
 shop.splitButton=btn(hero,"SplitBundle",100,121,76,36,"Tách bộ",slate)
 shop.splitButton.TextSize=12
 shop.splitButton.Visible=false
@@ -1343,7 +1339,7 @@ function shop.placeSearch(width,users)
 end
 -- The avatar and the selected product have independent, fixed positions.
 shop.worn=btn(hero,"Wearing",0,0,138,34,"Đang mặc",tile)
-shop.worn.TextSize=12
+shop.worn.TextSize=13
 shop.selfState=btn(hero,"AvatarState",0,0,1,1,"Đang dựng mẫu 3D…",tile)
 shop.selfState.BackgroundTransparency=1
 shop.selfState.TextSize=12
@@ -1353,19 +1349,35 @@ shop.selfView=ui("ViewportFrame",hero,{Name="CurrentLook",BackgroundTransparency
 shop.selfView.Visible=false
 shop.tray=rect(footer,"Layers",0,0,206,40)
 shop.icons={}
+shop.layerLabels={Shirt="Áo",Pants="Quần",FaceAccessory="Kính",HairAccessory="Tóc",
+	TShirt="Áo in",ShirtAccessory="Áo 3D",PantsAccessory="Quần 3D",JacketAccessory="Áo khoác",
+	Hat="Mũ",BackAccessory="Lưng",NeckAccessory="Cổ",Shoes="Giày",Face="Mặt",Head="Đầu"}
 for i=1,4 do
-	local b=btn(shop.tray,"Layer"..i,(i-1)*43,1,38,38,"",glass.white)
-	shop.icons[i]={button=b,image=pic(b,"LayerArt",3,3,32,32)}
+	local b=btn(shop.tray,"Layer"..i,0,2,76,36,"",slate)
+	b.TextSize=12
+	b.Visible=false
+	shop.icons[i]={button=b}
+end
+function shop.placeLayers(width)
+	local x=0
+	for _,item in ipairs(shop.icons) do
+		local w=math.clamp(24+8*(utf8.len(item.button.Text) or 6),58,99)
+		item.button.Visible=item.entry~=nil and x+w<=width
+		if item.button.Visible then
+			place(item.button,x,2,w,36)
+			x+=w+6
+		end
+	end
 end
 function shop.heroLayout()
 	local tall=shop.tall
 	local both=shop.inspect.Visible and shop.splitButton.Visible
-	shop.halo.Visible=false
+	glass.say(shop.inspect,both and "3D" or "Phòng thử 3D")
 	caption.Visible=false
 	title.TextWrapped=false
 	title.TextSize=tall and 13 or 14
 	if tall then
-		place(shop.selfView,5,3,127,128)
+		place(shop.selfView,6,5,126,122)
 		place(shop.worn,9,131,121,36)
 		place(heroImg,139,13,43,43)
 		place(title,187,11,116,25)
@@ -1373,8 +1385,8 @@ function shop.heroLayout()
 		place(shop.inspect,144,82,both and 66 or 200,36)
 		place(shop.splitButton,both and 216 or 144,82,both and 128 or 200,36)
 	else
-		place(shop.selfView,12,45,196,157)
-		place(shop.worn,12,11,142,36)
+		place(shop.selfView,8,50,204,152)
+		place(shop.worn,12,10,146,40)
 		place(heroImg,12,252,42,42)
 		place(title,61,249,146,24)
 		place(price,61,274,146,18)
@@ -1589,7 +1601,7 @@ local results,seen={},{}
 local function thumbnail(e)
 	if e.saved then return "" end
 	if e.art then return e.art end
-	if e.account then return "rbxthumb://type=Avatar&id="..e.account.."&w=150&h=150" end
+	if e.account then return "rbxthumb://type=Avatar&id="..e.account.."&w=420&h=420" end
 	if e.directOutfit then return "rbxthumb://type=Outfit&id="..e.outfit.."&w=150&h=150" end
 	if e.assetId then return "rbxthumb://type=Asset&id="..e.assetId.."&w=150&h=150" end
 	if e.bundleId then return "rbxthumb://type=BundleThumbnail&id="..e.bundleId.."&w=150&h=150" end
@@ -1635,9 +1647,13 @@ draw=function()
 		end
 		c.entry=e
 		local outfit=e and e.saved
+		local community=e and e.community and tab=="catalog" and shop.group==47
 		c.pic.Visible=not outfit
-		c.cost.Visible=not outfit
-		place(c.title,10,outfit and rowH-31 or rowH-47,cardW-20,18)
+		c.cost.Visible=not outfit and not community
+		c.title.TextXAlignment=community and Enum.TextXAlignment.Center or Enum.TextXAlignment.Left
+		local inset=community and 6 or 10
+		place(c.title,inset,(outfit or community) and rowH-31 or rowH-47,cardW-2*inset,18)
+		if community then place(c.pic,7,4,cardW-14,rowH-37) end
 		if shop.cardPortrait then
 			local y=math.floor((idx-1)/columns)*rowH-scrollY()
 			shop.cardPortrait(c,y+rowH>0 and y<gridH and e or nil)
@@ -1648,15 +1664,15 @@ draw=function()
 			c.edge.Enabled=picked or not glass.light
 			glass.paint(c.edge,"Color",picked and accent or glass.white)
 			c.edge.Transparency=picked and .065 or .83
-			c.edge.Thickness=picked and 1.28 or .72
-			c.button.BackgroundTransparency=picked and .045 or .315
+			c.edge.Thickness=picked and 1.45 or .72
+			c.button.BackgroundTransparency=picked and .035 or .245
 			if picked then
 				shop.tick.Position=UDim2.fromOffset(2+((idx-1)%columns)*(cardW+8)+cardW-26,8+math.floor((idx-1)/columns)*rowH)
 				shop.tick.Visible=true
 			end
 			if c.id~=e.id then
 				c.id=e.id
-				c.pic.Image=thumbnail(e)
+				c.pic.Image=thumbnail(e):gsub("&w=150&h=150","&w=420&h=420")
 			end
 			c.title.Text=shop.name(e)
 			glass.paint(c.title,"TextColor3",ink)
@@ -1704,7 +1720,7 @@ local function refresh(starting)
 	heroImg.Image=thumb
 	shop.second.Visible=selected.mix==true
 	shop.second.Image=selected.mix and thumbnail(selected.items[2]):gsub("&w=150&h=150","&w=420&h=420") or ""
-	glass.say(price,shop.label(selected))
+	glass.say(price,selected.community and shop.active(selected,preview) and "Đang mặc" or shop.label(selected))
 	local saved=pinned[selected.id]~=nil
 	glass.paint(favorite,"BackgroundColor3",saved and accent or glass.white)
 	favorite.BackgroundTransparency=saved and 0 or .10
@@ -1715,6 +1731,7 @@ local function refresh(starting)
 	for _,o in ipairs({title,price,heroImg,wearButton,shuffle,favorite}) do o.Visible=not noMatch end
 	if noMatch then shop.second.Visible=false end
 	if selected.saved then heroImg.Visible=false favorite.Visible=false end
+	if selected.community and on then heroImg.Visible=false end
 	shop.heroLayout()
 	if shop.reconcile and not closing then shop.reconcile() end
 	saveSet.Visible=shop.disk==true and preview~=nil and not pinned[preview.savedKey] and not loading and wardrobe.Visible
@@ -2037,6 +2054,66 @@ end
 -- Resolve rigid accessories on the generated model only. A Roblox weld
 -- includes any authored fitting offsets. When it is absent, pair sockets
 -- by name instead of freezing the Handle at its initial world transform.
+function shop.restPose(model)
+	-- Solve the authored rest frame before measuring or freezing a portrait.
+	-- A delayed Motor6D may otherwise leave the head at the asset origin.
+	assert(not model.Parent and model~=player.Character)
+	local root=model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Torso")
+		or model:FindFirstChild("LowerTorso")
+	if not root then return end
+	local links={}
+	local function link(a,b,ca,cb)
+		if not (a and b and ca and cb and a:IsA("BasePart") and b:IsA("BasePart")) then return end
+		assert(a:IsDescendantOf(model) and b:IsDescendantOf(model),"Khớp ngoài mẫu")
+		links[a]=links[a] or {}
+		links[b]=links[b] or {}
+		table.insert(links[a],{b,ca*cb:Inverse()})
+		table.insert(links[b],{a,cb*ca:Inverse()})
+	end
+	local children=model:GetDescendants()
+	for _,joint in ipairs(children) do
+		if joint:IsA("Motor6D") or joint:IsA("Weld") then
+			link(joint.Part0,joint.Part1,joint.C0,joint.C1)
+		elseif joint:IsA("RigidConstraint") or joint:IsA("AnimationConstraint") then
+			local a,b=joint.Attachment0,joint.Attachment1
+			if a and b then link(a.Parent,b.Parent,a.CFrame,b.CFrame) end
+		end
+	end
+	-- Prefer motor offsets. Fill gaps with matching rig sockets only.
+	for _,j in ipairs(shop.poseChain) do
+		local parentPart,child=model:FindFirstChild(j[2]),model:FindFirstChild(j[1])
+		if parentPart and child then
+			local key=j[3].."RigAttachment"
+			local a,b=parentPart:FindFirstChild(key),child:FindFirstChild(key)
+			if a and b and a:IsA("Attachment") and b:IsA("Attachment") then
+				link(parentPart,child,a.CFrame,b.CFrame)
+			end
+		end
+	end
+	local frames={[root]=root.CFrame}
+	local queue={root}
+	local i=1
+	while i<=#queue do
+		local base=queue[i]
+		i+=1
+		for _,edge in ipairs(links[base] or {}) do
+			local target=edge[1]
+			if not frames[target] then
+				frames[target]=frames[base]*edge[2]
+				queue[#queue+1]=target
+			end
+		end
+	end
+	for _,part in ipairs(children) do
+		if part:IsA("BasePart") then
+			part.Anchored=true
+			part.CanCollide=false
+			part.CanTouch=false
+			part.CanQuery=false
+		end
+	end
+	for _,part in ipairs(queue) do part.CFrame=frames[part] end
+end
 function shop.fitAccessories(model)
 	local sockets,rigid={},{}
 	for _,link in ipairs(model:GetDescendants()) do
@@ -2045,6 +2122,7 @@ function shop.fitAccessories(model)
 				and (not link.Part1 or link.Part1:IsDescendantOf(model)),"Khớp ngoài mẫu")
 		end
 	end
+	shop.restPose(model)
 	for _,part in ipairs(model:GetChildren()) do
 		if part.Parent==model and part:IsA("BasePart") then
 			for _,a in ipairs(part:GetChildren()) do
@@ -2554,6 +2632,7 @@ for _,side in ipairs({"Left","Right"}) do
 		skeleton[#skeleton+1]={side..joint[1],joint[2],side..joint[3],side..joint[4]}
 	end
 end
+shop.poseChain=skeleton
 local function rootOf(m)
 	if not m then return nil end
 	for _,key in ipairs({"HumanoidRootPart","LowerTorso","Torso","UpperTorso"}) do
@@ -2561,18 +2640,6 @@ local function rootOf(m)
 		if part and part:IsA("BasePart") then return part end
 	end
 	return m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart",true)
-end
-function shop.copySky(view)
-	local sky=lighting:FindFirstChildOfClass("Sky")
-	if sky then
-		pcall(function()
-			local copy=Instance.new("Sky")
-			for _,face in ipairs({"Bk","Dn","Ft","Lf","Rt","Up"}) do
-				copy["Skybox"..face]=sky["Skybox"..face]
-			end
-			copy.Parent=view
-		end)
-	end
 end
 -- The pose driver and fitting-room rigs stay in their own WorldModels.
 function shop.inStudio(p)
@@ -2593,7 +2660,7 @@ end
 -- Static miniatures have their own camera and WorldModel. One worker services
 -- visible saved cards only. The live avatar reuses the just-built rig.
 do
-	local current={view=shop.selfView,angle=.08,generation=0}
+	local current={view=shop.selfView,angle=0,generation=0}
 	local turn
 	shop.portraitEvents={}
 	local function listen(event,callback)
@@ -2611,7 +2678,7 @@ do
 		local angle=slot.angle or .08
 		local width=ext.X*math.abs(math.cos(angle))+ext.Z*math.abs(math.sin(angle))
 		local radius=math.max(ext.Y*.5,width*.5/aspect,.1)
-		local distance=radius*1.045/math.tan(math.rad(13))+ext.Z*.42
+		local distance=radius*1.025/math.tan(math.rad(13))+ext.Z*.42
 		local pos=bounds.Position
 		slot.camera.CFrame=CFrame.lookAt(pos+Vector3.new(math.sin(angle),.016,-math.cos(angle))*distance,pos)
 	end
@@ -2649,6 +2716,8 @@ do
 		local actor=assert(rig:FindFirstChildOfClass("Humanoid"))
 		actor.EvaluateStateMachine=false
 		actor.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
+		actor.AutomaticScalingEnabled=false
+		shop.restPose(rig)
 		rig:PivotTo(CFrame.new())
 		local cf,sz=rig:GetBoundingBox()
 		assert(sz.Y>0)
@@ -3114,9 +3183,11 @@ function shop.outfitLight(view,head,blocked)
 		local power=math.clamp((lighting.Brightness or 2)*.5,0,1.3)
 		local exposure=2^math.clamp((lighting.ExposureCompensation or 0)*.32,-.4,.32)
 		local ambient=lighting.Ambient:Lerp(lighting.OutdoorAmbient,roof and .1 or .8)
-		local bounce=rgb(132,133,137):Lerp(rgb(176,175,172),day)
+		local bounce=rgb(136,136,136):Lerp(rgb(176,176,176),day)
+		local neutral=ambient.R*.213+ambient.G*.715+ambient.B*.072
+		ambient=ambient:Lerp(Color3.new(neutral,neutral,neutral),.75)
 		fill=tone(ambient:Lerp(bounce,.57),exposure,.29,.74)
-		local direct=rgb(161,166,177):Lerp(rgb(255,243,225),day)
+		local direct=rgb(170,170,170):Lerp(rgb(255,250,243),day)
 		local shift=lighting.ColorShift_Top
 		if shift then direct=direct:Lerp(shift,math.max(shift.R,shift.G,shift.B)*.38) end
 		key=tone(direct,(.38+.59*power)*(shade and .64 or 1)*exposure,.2,1)
@@ -3240,16 +3311,35 @@ function shop.makeScene(p)
 	end
 	local previous={}
 	local invalid=false
+	local function internal(part)
+		if not part or not part:IsDescendantOf(copy) then return false end
+		local id=part:GetAttribute("BhubPart")
+		return id~=nil and targets[id]==part and part.Anchored and not part.CanCollide
+			and not part.CanTouch and not part.CanQuery
+	end
 	local function added(v)
+		-- Roblox can supply a fresh AccessoryWeld after loading a mesh.
+		-- Permit only disabled links between two known, anchored display parts.
+		local a,b
+		if v:IsA("JointInstance") or v:IsA("WeldConstraint") then
+			a,b=v.Part0,v.Part1
+		elseif v:IsA("RigidConstraint") or v:IsA("AnimationConstraint") then
+			a=v.Attachment0 and v.Attachment0.Parent
+			b=v.Attachment1 and v.Attachment1.Parent
+		end
+		if internal(a) and internal(b) then
+			v.Enabled=false
+			return
+		end
 		if v:IsA("BasePart") or v:IsA("BodyMover") or v:IsA("Constraint")
 			or v:IsA("JointInstance") or v:IsA("WeldConstraint") or v:IsA("BaseScript") then
-			invalid=true
+			invalid="Unexpected "..v.ClassName
 			copy.Parent=nil
 		end
 	end
 	p.visualGuard=copy.DescendantAdded:Connect(added)
 	p.present=function(show)
-		assert(not invalid,"Visual contents changed")
+		assert(not invalid,invalid or "Visual contents changed")
 		local owner=show and p.sceneCamera or nil
 		if owner then
 			local origin=p.root.CFrame.Position
@@ -3278,7 +3368,7 @@ function shop.makeScene(p)
 				end
 			end
 		end
-		assert(not invalid and copy.Parent==owner)
+		assert(not invalid and copy.Parent==owner,invalid or "Camera unavailable")
 	end
 end
 function shop.dropScene(p)
@@ -3427,10 +3517,8 @@ local function prepare(p)
 		IgnoreGuiInset=true,ScreenInsets=Enum.ScreenInsets.None,ClipToDeviceSafeArea=false})
 	local view=ui("ViewportFrame",p.layer,{Name="OutfitView",Size=UDim2.fromScale(1,1),
 		BackgroundTransparency=1,BorderSizePixel=0,Active=false,Interactable=false,Selectable=false,
-		Visible=false,Ambient=rgb(182,182,196),LightColor=rgb(246,241,231),
+		Visible=false,Ambient=rgb(183,183,183),LightColor=rgb(250,247,243),
 		LightDirection=Vector3.new(-.5,-1,-.45)})
-	-- Let the preview pick up the local sky and sun without changing game lighting.
-	shop.copySky(view)
 	local mirror=ui("Camera",view,{Name="OutfitCamera"})
 	view.CurrentCamera=mirror
 	local ray=RaycastParams.new()
@@ -3442,11 +3530,23 @@ local function prepare(p)
 	local tooNear=false
 	local accepted,elapsed,samples=nil,0,0
 	local function obscured(origin,delta,owner)
-		local hit=workspace:Raycast(origin,delta,ray)
-		if not hit then return false end
-		local obj=hit.Instance
-		if owner and obj==owner then return false end
-		return not obj or not obj:IsA("BasePart") or obj.Transparency<0.85,obj
+		local skip
+		local blocker
+		for _=1,5 do
+			local hit=workspace:Raycast(origin,delta,ray)
+			local obj=hit and hit.Instance
+			if not obj or obj==owner then break end
+			if not obj:IsA("BasePart") then blocker=obj break end
+			local opacity=(1-obj.Transparency)*(1-(obj.LocalTransparencyModifier or 0))
+			local glassPane=Enum.Material and obj.Material==Enum.Material.Glass and opacity<.95
+			if opacity>.15 and not glassPane then blocker=obj break end
+			-- Look past a clear pane but still respect any opaque wall behind it.
+			skip=skip or {char,p.sceneCamera}
+			skip[#skip+1]=obj
+			ray.FilterDescendantsInstances=skip
+		end
+		if skip then ray.FilterDescendantsInstances={char,p.sceneCamera} end
+		return blocker~=nil,blocker
 	end
 	local syncLight=shop.outfitLight(view,head,obscured)
 	-- Round both margins to whole pixels, preserving the original optical center.
@@ -3514,7 +3614,7 @@ local function prepare(p)
 		if #probes==0 then return end
 		local origin=p.sceneCamera:GetRenderCFrame().Position
 		local delta=root.Position-origin
-		local budget=not p.shown and #probes or (glass.light and 4 or 8)
+		local budget=not view.Visible and #probes or (glass.light and 4 or 8)
 		for _=1,math.min(budget,#probes) do
 			local probe=probes[cursor]
 			cursor=cursor%#probes+1
@@ -3533,6 +3633,7 @@ local function prepare(p)
 		end
 	end
 	local function inView(dt)
+		p.covered=false
 		local camera=workspace.CurrentCamera
 		if not camera then return false end
 		if p.sceneCamera~=camera then
@@ -3567,7 +3668,7 @@ local function prepare(p)
 				accepted,elapsed,samples=clear,0,0
 			end
 		end
-		if not accepted then return false end
+		if not accepted then p.covered=true return false end
 		syncLight(dt)
 		fitProjection(camera,point,dt)
 		mirror.CFrame=camCF-root.CFrame.Position
@@ -3715,13 +3816,25 @@ do
 		message.Visible=wardrobe.Visible and not shop.tray.Visible
 		glass.say(shop.worn,"Đang mặc")
 		if #list>0 then shop.worn.Text=glass.translate("Đang mặc").."  ·  "..#list end
-		local n=shop.tall and 3 or 4
-		for i,item in ipairs(shop.icons) do
-			local e=list[i]
-			item.button.Visible=i<=n and e~=nil
-			item.image.Image=e and thumbnail(e) or ""
-			item.entry=e
+		local shown,count={},0
+		for _,item in ipairs(shop.icons) do item.entry=nil end
+		for _,e in ipairs(list) do
+			local label=shop.layerLabels[e.kind]
+			if label and not shown[label] then
+				count+=1
+				shown[label]=true
+				local item=shop.icons[count]
+				item.entry=e
+				glass.say(item.button,label)
+				if count==#shop.icons then break end
+			end
 		end
+		if count==0 then
+			shop.tray.Visible=false
+			message.Visible=wardrobe.Visible
+			dot.Visible=wardrobe.Visible
+		end
+		shop.placeLayers(shop.layerWidth or 206)
 	end
 	function shop.updateLanguage()
 		shop.reconcile()
@@ -3764,18 +3877,35 @@ local function bind(p)
 		p.connections[#p.connections+1]=event:Connect(fn)
 	end
 	local function frame(dt)
+		-- A transient camera rebuild must not permanently switch to the fallback.
+		if p.retryIn and not shop.inspecting then
+			p.retryIn-=dt or 1/60
+			if p.retryIn<=0 then
+				p.retryIn=nil
+				local ready,err=pcall(shop.makeScene,p)
+				if ready then p.fallback=nil else shop.dropScene(p) p.fallback=tostring(err) end
+			end
+		end
 		local visibleNow=not shop.inspecting and p.inView(dt)
 		if visibleNow then p.align(dt) end
 		local ok,reason=true,nil
 		if p.present then ok,reason=pcall(p.present,visibleNow) end
 		if not ok then
 			p.fallback=tostring(reason)
+			p.lastFallback=p.fallback
+			warn("Avatar Studio · Scene: "..p.fallback)
 			shop.dropScene(p)
+			if not p.fallback:find("Unexpected ",1,true) and (p.retries or 0)<2 then
+				p.retries=(p.retries or 0)+1
+				p.retryIn=p.retries==1 and .25 or 1.5
+			end
 			visibleNow=not shop.inspecting and p.inView(dt)
 			if visibleNow then p.align(0) end
 		end
-		if visibleNow then
-			if not p.present then p.clip() end
+		if visibleNow and not p.present then p.clip() end
+		-- Occlusion controls the overlay, not the user's chosen outfit.
+		local masked=visibleNow or (not shop.inspecting and p.covered==true)
+		if masked then
 			if not p.shown then
 				for _,part in ipairs(char:GetDescendants()) do mask(part) end
 			else
@@ -3786,7 +3916,7 @@ local function bind(p)
 		elseif p.shown then
 			for part in pairs(p.hidden) do unmask(part) end
 		end
-		p.shown=visibleNow
+		p.shown=masked
 		local overlay=visibleNow and not p.present
 		if p.view.Visible~=overlay then p.view.Visible=overlay end
 	end
@@ -6212,11 +6342,12 @@ function shop.mountMenus()
 		scaleLabel()
 		shop.persist()
 	end)
+	local renderNote
 	local labels={
 		{"Avatar Studio  ·  by beck","Phòng thử thời trang cá nhân cho Roblox."},
 		{"v18  ·  Tủ đồ","Xem toàn thân, lưu bản phối và mặc lại từ Tủ đồ."},
 		{"v16  ·  Giao diện","Giao diện sáng và tối. Tiếng Việt và English."},
-		{"v15  ·  Phòng thử","Xem thử trong không gian 3D riêng."}
+		{"Hiển thị nhân vật",""}
 	}
 	for i,pair in ipairs(labels) do
 		local y=59+(i-1)*65
@@ -6225,8 +6356,20 @@ function shop.mountMenus()
 		detailLabel.TextWrapped=true
 		detailLabel.TextYAlignment=Enum.TextYAlignment.Top
 		detailLabel.Font=Enum.Font.Gotham
+		if i==4 then renderNote=detailLabel end
 	end
-	function shop.openAbout() pop(about) shop.persist() end
+	function shop.openAbout()
+		local p=preview
+		local label=glass.english and "Original" or "Nhân vật gốc"
+		if p and p.native then label=glass.english and "Direct clothing" or "Trang phục trực tiếp"
+		elseif p and p.present then label=glass.english and "Scene lighting" or "Ánh sáng trong game"
+		elseif p then label=glass.english and "Fallback · Viewport" or "Dự phòng · Viewport" end
+		local cause=p and (p.fallback or p.lastFallback)
+		if cause then label=label.."\n"..cause:gsub("^.-:%d+: ","") end
+		renderNote.Text=label
+		pop(about)
+		shop.persist()
+	end
 	changes.Activated:Connect(shop.openAbout)
 	function shop.openCode(look)
 		pop(codePanel)
@@ -6385,9 +6528,8 @@ function shop.mountMenus()
 		glass.say(openCode,selected.saved and "Tên & mã" or "Mã bộ")
 		if shop.tray.Visible then
 			place(shop.tray,0,0,leftX-5,40)
-			for i,v in ipairs(shop.icons) do
-				v.button.Visible= v.entry~=nil and i*43<=leftX
-			end
+			shop.layerWidth=leftX-5
+			shop.placeLayers(shop.layerWidth)
 		end
 		place(message,14,0,(wardrobe.Visible and leftX or rightX)-21,40)
 	end
